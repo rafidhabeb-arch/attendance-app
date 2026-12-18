@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f4e78">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>غيابات الكلية</title>
+<style>
+ :root{--bg1:#e4edf8;--bg2:#f1ebfa;--card:#fff;--ink:#1c2430;--mut:#5d6b7c;--line:#c9d6e6;--pri:#1f4e78;--pri2:#2f6fab;--ok:#2e8b57;--warn:#b86e00;--bad:#c0392b}
+ *{box-sizing:border-box}
+ body{font-family:Tahoma,Arial,sans-serif;margin:0;background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;color:var(--ink);font-size:15px;min-height:100vh}
+ header{background:linear-gradient(90deg,var(--pri),var(--pri2));color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center}
+ header b{font-size:18px}
+ header small{opacity:.9}
+ main{padding:12px;max-width:680px;margin:auto}
+ input,select,button,textarea{font:inherit;padding:10px;border-radius:10px;border:1px solid #9db8d6;background:#fbfdff;color:var(--ink)}
+ select,input:focus,textarea:focus{outline:none;border-color:var(--pri2);box-shadow:0 0 0 3px rgba(47,111,171,.18)}
+ button{background:var(--pri);color:#fff;border:0;cursor:pointer}
+ button.sec{background:#fff;color:var(--pri);border:1px solid var(--pri)}
+ button.ok{background:var(--ok)}
+ button.wa{background:#25a244}
+ button:disabled{opacity:.5}
+ .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+ .bar>*{flex:1;min-width:120px}
+ .day{background:linear-gradient(90deg,#d5e6f7,#e6dcf5);color:var(--pri);padding:10px 12px;border-radius:10px;font-weight:bold;text-align:center}
+ #msg{color:var(--warn);padding:4px 0;min-height:22px}
+ .card{display:block;width:100%;text-align:right;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0;border-right:7px solid #b8c4d2;box-shadow:0 1px 4px rgba(31,78,120,.08)}
+ .card.draft{border-right-color:var(--warn);background:#fffaf0}
+ .card.final{border-right-color:var(--ok);background:#f4fbf7}
+ .card .r1{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+ .card .time{font-size:20px;font-weight:bold;color:var(--pri)}
+ .card .course{font-size:17px;font-weight:bold}
+ .card .line{color:var(--mut);margin-top:3px}
+ .badge{font-size:12px;padding:3px 8px;border-radius:20px;background:#eceff3;color:var(--mut)}
+ .badge.draft{background:#fff1dc;color:var(--warn)}
+ .badge.final{background:#dff3e8;color:var(--ok)}
+ .info{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+ .info div{background:linear-gradient(135deg,#eef6ff,#f6f0ff);border:1px solid #c3d6ec;border-right:4px solid var(--pri2);border-radius:10px;padding:7px 9px}
+ .info div.wide{grid-column:1/3}
+ .info span{display:block;color:var(--pri2);font-size:12px}
+ .st{background:#fde8e6;border:2px solid #ee9d96;border-radius:12px;padding:9px;margin:7px 0}
+ .st.p{background:#e1f4e8;border-color:#5fb883}
+ .st.l{background:#fff1dc;border-color:#f0b95a}
+ .st.e{background:#e2ecfb;border-color:#7ea6e6}
+ .st.a{background:#fde8e6;border-color:#ee9d96}
+ .st .nm{font-weight:bold;margin-bottom:7px}
+ .seg{display:flex;gap:5px}
+ .sg{flex:1;padding:8px 2px;font-size:13px;background:#fff;color:#4a5668;border:1px solid #b9c5d3;border-radius:8px}
+ .sg.on.p{background:#2e8b57;color:#fff;border-color:#2e8b57}
+ .sg.on.l{background:#e08a00;color:#fff;border-color:#e08a00}
+ .sg.on.e{background:#3a6fd8;color:#fff;border-color:#3a6fd8}
+ .sg.on.a{background:#d64538;color:#fff;border-color:#d64538}
+ #act{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px;margin:10px -12px -12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+ #act .cnt{flex:1 0 100%;font-weight:bold;font-size:13px}
+ #act button{flex:1}
+ .box{background:linear-gradient(180deg,#ffffff,#f4f8fd);border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+ textarea{width:100%;min-height:190px;direction:rtl;background:#fffdf2;border:1px solid #e0d28f;line-height:1.7}
+ table{width:100%;border-collapse:collapse;background:#fff;font-size:13px}
+ th,td{border:1px solid var(--line);padding:6px;text-align:center}
+ td.n{text-align:right}
+ th{background:#dbe9f8}
+ tr.low td{background:#fde8e6}
+ .note{color:var(--mut);font-size:13px;margin:6px 0}
+ .dfield{position:relative;flex:1;min-width:130px}
+ .dfield .dtxt{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border:1px solid #9db8d6;border-radius:10px;background:#fbfdff;font-weight:bold;direction:rtl}
+ .dfield .ico{font-size:18px}
+ .dfield input{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0;z-index:2}
+ .dfield input::-webkit-calendar-picker-indicator{position:absolute;top:0;left:0;right:0;bottom:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+ #toast{position:fixed;top:0;left:0;right:0;z-index:50;padding:14px 16px;font-size:16px;font-weight:bold;display:flex;justify-content:space-between;align-items:center;gap:10px;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+ #toast.ok{background:#1e7d46;color:#fff}
+ #toast.bad{background:#b3261e;color:#fff}
+ #toast.warn{background:#b86e00;color:#fff}
+ #toast button{background:rgba(255,255,255,.25);padding:6px 12px}
+ .sbar{padding:12px;border-radius:12px;font-weight:bold;margin:8px 0;text-align:center}
+ .sbar.ok{background:#dff3e8;color:#1e7d46;border:1px solid #9fd5b4}
+ .sbar.bad{background:#fde8e6;color:#b3261e;border:1px solid #f3b9b3}
+ .sbar.warn{background:#fff1dc;color:#b86e00;border:1px solid #f0cf9a}
+ .sbar.info{background:#e3edf7;color:#1f4e78;border:1px solid #b9cfe5}
+ #syncbar{font-weight:normal;font-size:13px;text-align:right}
+ #syncbar .bar{margin:8px 0 0}
+ #syncbar .er{color:#b3261e;margin-top:4px}
+ textarea.pk{min-height:120px;background:#fff;border:1px solid #9db8d6}
+ [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="toast" hidden></div>
+<header><b>غيابات الكلية</b><small id="who"></small></header>
+<main>
+ <div id="msg"></div>
+
+ <section id="vHome">
+  <div class="bar"><input type="date" id="date"><div class="day" id="dayName"></div></div>
+  <div class="bar"><select id="study"></select><button class="sec" id="toReport">تقرير الفصل</button></div>
+  <div id="syncbar" class="sbar ok"></div>
+  <div id="sum" class="note"></div>
+  <div id="list"></div>
+ </section>
+
+ <section id="vLec" hidden></section>
+ <section id="vLecRep" hidden></section>
+ <section id="vDone" hidden></section>
+
+ <section id="vSetup" hidden>
+  <h3>ملف البيانات</h3>
+  <div class="box" id="pkgInfo"></div>
+  <div class="note">استورد الملف الذي أرسلته لك اللجنة (غيابات_اسمك.json). يمكنك اختيار الملف أو لصق محتواه. تحتاج إلى هذا مرة واحدة، أو عند وصول ملف محدّث.</div>
+  <input type="file" id="pkgFile" accept=".json,.txt,application/json,text/plain" style="width:100%;margin-bottom:8px">
+  <textarea class="pk" id="pkgText" placeholder="أو الصق محتوى الملف هنا"></textarea>
+  <div class="bar"><button id="pkgGo">استيراد</button><button class="sec" id="pkgBack" hidden>رجوع</button></div>
+  <div class="note">للتثبيت على الشاشة الرئيسية: قائمة المتصفح ← "إضافة إلى الشاشة الرئيسية" أو "تثبيت التطبيق".</div>
+ </section>
+
+ <section id="vRep" hidden>
+  <div class="bar"><button class="sec" id="repBack">رجوع</button></div>
+  <h3>تقرير الفصل - للاطلاع فقط</h3>
+  <div class="bar"><select id="repCourse"></select><select id="repSec"></select></div>
+  <div class="bar"><input type="date" id="from"><input type="date" id="to"></div>
+  <div class="note">اترك التاريخين فارغين لعرض الفصل كله.</div>
+  <button id="repGo" style="width:100%">عرض التقرير</button>
+  <div id="repOut"></div>
+ </section>
+ <div class="note" id="ver" style="text-align:center;margin-top:18px"></div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const say = t => { $('msg').textContent = t || ''; };
+function h(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function call(fn, ok, fail, ...args) {
+  let r;
+  try { r = API[fn](...args); } catch (e) { notify(e.message, 'bad'); if (fail) fail(); return; }
+  ok(r);
+}
+let toastTimer = null;
+function notify(text, kind) {
+  const t = $('toast');
+  t.textContent = '';
+  t.className = kind || 'ok';
+  const x = h('button', '', 'إغلاق');
+  x.onclick = () => { t.hidden = true; };
+  t.append(h('span', '', text), x);
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  if (kind !== 'bad') toastTimer = setTimeout(() => { t.hidden = true; }, 8000);
+  window.scrollTo(0, 0);
+}
+function show(name) {
+  ['vHome', 'vLec', 'vLecRep', 'vDone', 'vRep', 'vSetup'].forEach(v => $(v).hidden = (v !== name));
+  window.scrollTo(0, 0);
+}
+const statusText = l => l.status === 'منتهية' ? 'منتهية - ' + l.absentCount + ' غائب - ' + (l.synced ? 'أُرسلت ✔' : 'بانتظار الإرسال')
+  : l.status === 'مؤقتة' ? 'محفوظة مؤقتاً - ' + l.absentCount + ' غائب' : 'لم تسجل';
+const statusCls = l => l.status === 'منتهية' ? 'final' : l.status === 'مؤقتة' ? 'draft' : '';
+
+// ---------- الشاشة الرئيسية ----------
+let DAY = null;
+function loadDay() {
+  $('list').textContent = '';
+  call('getDay', d => {
+    DAY = d;
+    $('date').value = d.date;
+    $('date').max = d.today;
+    $('dayName').textContent = d.day;
+    $('who').textContent = PKG.t.name;
+    refreshDates();
+    if (!$('study').options.length) ['الصباحية', 'المسائية'].forEach(x => { const o = h('option', '', 'الدراسة ' + x); o.value = x; $('study').appendChild(o); });
+    renderList();
+  }, null, $('date').value);
+}
+function renderList() {
+  $('list').textContent = '';
+  const st = $('study').value;
+  const items = DAY.lectures.filter(l => !st || l.study === st);
+  const fin = items.filter(l => l.status === 'منتهية').length;
+  $('sum').textContent = items.length ? 'المحاضرات: ' + items.length + ' | منتهية: ' + fin + ' | بانتظار التسجيل: ' + items.filter(l => !l.status).length
+    : 'لا توجد محاضرات يوم ' + DAY.day + ' (' + st + ')';
+  items.forEach(l => {
+    const b = h('button', 'card ' + statusCls(l));
+    const r1 = h('div', 'r1');
+    r1.append(h('span', 'time', l.time), h('span', 'badge ' + statusCls(l), statusText(l)));
+    b.append(r1,
+      h('div', 'course', l.course + (l.type ? ' (' + l.type + ')' : '')),
+      h('div', 'line', l.study + ' | ' + l.stage + ' | شعبة ' + l.section),
+      h('div', 'line', 'المكان: ' + (l.room || '-')),
+      h('div', 'line', 'التدريسي: ' + (l.teacherNames || '-')));
+    b.onclick = () => openLecture(l);
+    $('list').appendChild(b);
+  });
+}
+
+// ---------- حالات الطلاب ----------
+const ST = [['حاضر', 'p'], ['متأخر', 'l'], ['مجاز', 'e'], ['غائب', 'a']];
+const KEY = { 'حاضر': 'p', 'متأخر': 'l', 'مجاز': 'e', 'غائب': 'a' };
+function counts(students, marks) {
+  const c = { 'حاضر': 0, 'متأخر': 0, 'مجاز': 0, 'غائب': 0 };
+  students.forEach(s => c[marks[s.id] || 'حاضر']++);
+  return c;
+}
+function countsLine(c, n, short) {
+  const parts = ['الحاضرون: ' + c['حاضر'], 'الغائبون: ' + c['غائب']];
+  if (c['متأخر'] || short === false) parts.push('المتأخرون: ' + c['متأخر']);
+  if (c['مجاز'] || short === false) parts.push('المجازون: ' + c['مجاز']);
+  parts.push('العدد: ' + n);
+  return parts.join(' | ');
+}
+
+// ---------- شاشة المحاضرة ----------
+function shareText(l, date, day, students, marks) {
+  const by = st => students.filter(s => (marks[s.id] || 'حاضر') === st).map(s => s.name);
+  const list = (t, a) => a.length ? t + ' (' + a.length + '):\n' + a.map((n, i) => (i + 1) + '. ' + n).join('\n') : null;
+  const c = counts(students, marks);
+  return ['غيابات الكلية',
+    'التاريخ: ' + date + ' (' + day + ')',
+    'الدراسة: ' + l.study,
+    'المرحلة: ' + l.stage + ' - الشعبة: ' + l.section,
+    'المادة: ' + l.course + (l.type ? ' (' + l.type + ')' : ''),
+    'الوقت: ' + l.time + ' - المكان: ' + (l.room || '-'),
+    'التدريسي: ' + (l.teacherNames || '-'),
+    countsLine(c, students.length, false),
+    list('الغائبون', by('غائب')),
+    list('المتأخرون (تُخصم ساعة)', by('متأخر')),
+    list('المجازون', by('مجاز'))].filter(Boolean).join('\n');
+}
+function sharePanel(text, l, onBack, view) {
+  const box = h('div', 'box');
+  box.appendChild(h('b', '', 'نص التقرير'));
+  const ta = h('textarea'); ta.readOnly = true; ta.value = text;
+  const row = h('div', 'bar');
+  const wa = h('button', 'wa', 'إرسال عبر واتساب');
+  wa.onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank');
+  const cp = h('button', 'sec', 'نسخ');
+  cp.onclick = () => { ta.select(); try { document.execCommand('copy'); notify('تم النسخ', 'ok'); } catch (e) { notify('انسخ النص يدوياً', 'warn'); } };
+  const rp = h('button', 'ok', 'تقرير الفصل');
+  rp.onclick = () => withOptions(opts => openLecReport(l, opts, box, view));
+  const bk = h('button', 'sec', 'رجوع');
+  bk.onclick = onBack;
+  row.append(wa, cp, rp, bk);
+  box.append(ta, row);
+  return box;
+}
+function openLecReport(l, opts, returnTo, view) {
+  const v = $('vLecRep');
+  v.textContent = '';
+  show('vLecRep');
+  const back = h('button', 'sec', 'رجوع إلى المحاضرة');
+  back.onclick = () => { show(view); if (view === 'vLec') returnTo.scrollIntoView(); };
+  v.append(back, h('h3', '', 'تقرير الفصل - ' + l.course + (l.type ? ' (' + l.type + ')' : '')),
+    h('div', 'note', 'اختر الشعبة:'));
+  const sel = h('select'); sel.style.cssText = 'width:100%;margin-bottom:8px';
+  const result = h('div');
+  fillSections(sel, opts, groupOf({ stage: l.stage, course: l.course, type: l.type, study: l.study }),
+    [l.stage, l.section, l.course, l.type, l.study].join('|'));
+  const run = () => { result.textContent = ''; call('semesterReport', r => renderReport(result, r), null, sel.value, '', ''); };
+  sel.onchange = run;
+  v.append(sel, result);
+  run();
+}
+function buildInfo(l, date, day) {
+  const info = h('div', 'info');
+  [['التاريخ', date], ['اليوم', day], ['الدراسة', l.study], ['الوقت', l.time],
+   ['المرحلة', l.stage], ['الشعبة', l.section], ['المادة', l.course + (l.type ? ' (' + l.type + ')' : '')],
+   ['مكان المحاضرة', l.room || '-'], ['التدريسي', l.teacherNames || '-']].forEach((p, i) => {
+    const c = h('div', i >= 6 ? 'wide' : '');
+    c.append(h('span', '', p[0]), h('b', '', p[1]));
+    info.appendChild(c);
+  });
+  return info;
+}
+// شاشة ما بعد الإنهاء: العدد ونص التقرير فقط
+function openDone(l, date, d, marks) {
+  const v = $('vDone');
+  v.textContent = '';
+  show('vDone');
+  const ds = h('div', 'sbar warn'); ds.id = 'doneSync'; ds.dataset.uid = (findSess(date, l.id) || {}).uid || '';
+  v.append(h('div', 'sbar info', countsLine(counts(d.students, marks), d.students.length)), ds,
+    sharePanel(shareText(l, date, d.day, d.students, marks), l, () => { show('vHome'); loadDay(); }, 'vDone'));
+}
+function openLecture(l) {
+  const date = DAY.date;
+  const v = $('vLec');
+  v.textContent = '';
+  show('vLec');
+  const back = h('button', 'sec', 'رجوع');
+  back.onclick = () => { show('vHome'); loadDay(); };
+  v.appendChild(back);
+  call('getLecture', d => {
+    const info = buildInfo(l, date, d.day);
+    v.appendChild(info);
+    const sbar = h('div', 'sbar');
+    const setBar = (kind, text) => { sbar.className = 'sbar ' + kind; sbar.textContent = text; };
+    const draftMsg = 'محفوظة مؤقتاً على جهازك - لم تُرسل إلى اللجنة. اضغط "إنهاء المحاضرة" لإرسالها';
+    if (d.locked) setBar(d.status === 'منتهية' ? (d.synced ? 'ok' : 'warn') : 'bad', d.lockMsg);
+    else if (d.status === 'مؤقتة') setBar('warn', draftMsg);
+    else setBar('info', 'لم يتم تسجيل هذه المحاضرة بعد');
+    v.insertBefore(sbar, info);
+
+    const state = {};
+    d.students.forEach(s => state[s.id] = d.status ? (d.marks[s.id] || 'حاضر') : 'غائب');
+    const search = h('input'); search.placeholder = 'بحث بالاسم'; search.style.width = '100%';
+    const list = h('div');
+    const rows = {};
+    const act = h('div'); act.id = 'act';
+    const cnt = h('div', 'cnt');
+    const draft = h('button', 'sec', 'حفظ مؤقت');
+    const fin = h('button', 'ok', 'إنهاء المحاضرة');
+    act.append(cnt, draft, fin);
+    const refresh = () => { cnt.textContent = countsLine(counts(d.students, state), d.students.length, false); };
+    const paint = id => {
+      const st = state[id];
+      rows[id].className = 'st ' + KEY[st];
+      rows[id].querySelectorAll('.sg').forEach(b => b.classList.toggle('on', b.textContent === st));
+    };
+    const setAll = st => { d.students.forEach(s => { state[s.id] = st; paint(s.id); }); refresh(); };
+    const tools = h('div', 'bar');
+    const allBtn = h('button', 'sec', 'تحديد الكل');
+    const noneBtn = h('button', 'sec', 'إلغاء التحديد');
+    allBtn.onclick = () => setAll('حاضر');
+    noneBtn.onclick = () => setAll('غائب');
+    tools.append(allBtn, noneBtn);
+    if (!d.locked) v.appendChild(tools);
+    v.append(search, list);
+    d.students.forEach(s => {
+      const row = h('div', 'st');
+      row.dataset.name = s.name;
+      const seg = h('div', 'seg');
+      ST.forEach(p => {
+        const b = h('button', 'sg ' + p[1], p[0]);
+        b.type = 'button';
+        b.disabled = d.locked;
+        b.onclick = () => { state[s.id] = p[0]; paint(s.id); refresh(); };
+        seg.appendChild(b);
+      });
+      row.append(h('div', 'nm', s.name), seg);
+      list.appendChild(row);
+      rows[s.id] = row;
+      paint(s.id);
+    });
+    search.oninput = () => [...list.children].forEach(r => r.style.display = r.dataset.name.includes(search.value.trim()) ? '' : 'none');
+    refresh();
+    const marksObj = () => { const m = {}; d.students.forEach(s => { if (state[s.id] !== 'حاضر') m[s.id] = state[s.id]; }); return m; };
+    const goBack = () => { show('vHome'); loadDay(); };
+    const lock = () => { list.querySelectorAll('button').forEach(b => b.disabled = true); act.hidden = true; tools.hidden = true; };
+    const doSave = finish => {
+      const m = marksObj();
+      const c = counts(d.students, m);
+      if (finish && !confirm((c['حاضر'] === 0 ? 'تنبيه: لا يوجد أي طالب حاضر، وسيُحسب جميع الطلبة غائبين!\n' : '') +
+        'إنهاء المحاضرة وإرسالها إلى اللجنة؟\n' + countsLine(c, d.students.length, false))) return;
+      draft.disabled = fin.disabled = true;
+      const payload = Object.keys(m).map(id => ({ id: id, st: m[id] }));
+      call('save', r => {
+        draft.disabled = fin.disabled = false;
+        if (!finish) {
+          setBar('warn', draftMsg);
+          notify('تم الحفظ المؤقت. ' + countsLine(c, d.students.length), 'warn');
+          return;
+        }
+        setBar('warn', 'المحاضرة منتهية ومحفوظة على جهازك، وتُرسل إلى اللجنة تلقائياً عند توفر الإنترنت');
+        notify('تم إنهاء المحاضرة وحفظها على جهازك. ' + (navigator.onLine ? 'جارٍ إرسالها إلى اللجنة.' : 'ستُرسل إلى اللجنة عند توفر الإنترنت.'), 'ok');
+        if (!DAY.committee) lock();
+        openDone(l, date, d, m);
+        renderSync();
+        setTimeout(() => syncNow(false), 300);
+      }, () => { draft.disabled = fin.disabled = false; }, date, l.id, payload, finish);
+    };
+    draft.onclick = () => doSave(false);
+    fin.onclick = () => doSave(true);
+    if (d.locked) act.hidden = true;
+    if (d.status === 'منتهية') v.appendChild(sharePanel(shareText(l, date, d.day, d.students, marksObj()), l, goBack, 'vLec'));
+    v.appendChild(act);
+  }, null, date, l.id);
+}
+
+// ---------- تقرير الفصل ----------
+let OPTS = null;
+function withOptions(cb) {
+  if (OPTS) return cb(OPTS);
+  call('semesterOptions', o => {
+    OPTS = o.map(x => { const p = x.key.split('|');
+      return { key: x.key, stage: p[0], section: p[1], course: p[2], type: p[3], study: p[4] }; });
+    cb(OPTS);
+  });
+}
+const groupOf = o => [o.stage, o.course, o.type, o.study].join('|');
+const sectionsOf = (opts, g) => opts.filter(o => groupOf(o) === g).sort((a, b) => a.section.localeCompare(b.section, 'ar'));
+function fillSections(sel, opts, g, current) {
+  sel.textContent = '';
+  sectionsOf(opts, g).forEach(o => { const e = h('option', '', 'شعبة ' + o.section); e.value = o.key; sel.appendChild(e); });
+  if (current) sel.value = current;
+}
+function openReport() {
+  show('vRep');
+  $('repOut').textContent = '';
+  withOptions(opts => {
+    $('repCourse').textContent = '';
+    const seen = {};
+    opts.forEach(o => {
+      const g = groupOf(o);
+      if (seen[g]) return;
+      seen[g] = 1;
+      const e = h('option', '', o.course + (o.type ? ' (' + o.type + ')' : '') + ' - ' + o.stage + (o.study !== 'الصباحية' ? ' - ' + o.study : ''));
+      e.value = g;
+      $('repCourse').appendChild(e);
+    });
+    if (!opts.length) say('لا توجد مواد مسندة إليك');
+    fillSections($('repSec'), opts, $('repCourse').value);
+  });
+}
+function renderReport(out, r) {
+  out.appendChild(h('div', 'note', 'المحاضرات المسجلة: ' + r.lectures + ' (منتهية: ' + r.finished + ') | مجموع الساعات: ' + r.totalHours));
+  out.appendChild(h('div', 'note', 'الساعات المحتسبة: الغائب كل ساعات المحاضرة، والمتأخر ساعة، والمجاز لا تُحتسب. نسبة الحضور = (مجموع الساعات − الساعات المحتسبة) ÷ مجموع الساعات. التقرير للاطلاع فقط.'));
+  const t = h('table');
+  const head = h('tr');
+  ['#', 'الاسم', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'الحضور'].forEach(x => head.appendChild(h('th', '', x)));
+  t.appendChild(head);
+  r.rows.forEach((s, i) => {
+    const tr = h('tr', s.pct !== null && s.pct < 75 ? 'low' : '');
+    tr.append(h('td', '', String(i + 1)), h('td', 'n', s.name), h('td', '', String(s.n)), h('td', '', String(s.late)),
+      h('td', '', String(s.exc)), h('td', '', String(s.h)), h('td', '', s.pct === null ? '-' : s.pct + '%'));
+    t.appendChild(tr);
+  });
+  out.appendChild(t);
+}
+function runReport() {
+  $('repOut').textContent = '';
+  if (!$('repSec').value) return;
+  call('semesterReport', r => renderReport($('repOut'), r), null, $('repSec').value, $('from').value, $('to').value);
+}
+
+// عرض التاريخ بصيغة: يوم / شهر / سنة مع أيقونة التقويم
+function fmtDate(v, ph) {
+  if (!v) return ph;
+  const p = v.split('-');
+  return p.length === 3 ? p[2] + ' / ' + p[1] + ' / ' + p[0] : p[1] + ' / ' + p[0];
+}
+const DATE_FIELDS = [['date', 'يوم / شهر / سنة'], ['from', 'من: يوم / شهر / سنة'], ['to', 'إلى: يوم / شهر / سنة']];
+function refreshDates() { DATE_FIELDS.forEach(f => { $(f[0])._t.textContent = fmtDate($(f[0]).value, f[1]); }); }
+DATE_FIELDS.forEach(f => {
+  const inp = $(f[0]);
+  const w = h('div', 'dfield');
+  const box = h('div', 'dtxt');
+  const tx = h('span');
+  box.append(h('span', 'ico', '📅'), tx);
+  inp.parentNode.insertBefore(w, inp);
+  w.append(box, inp);
+  inp._t = tx;
+  inp.addEventListener('change', refreshDates);
+});
+refreshDates();
+$('date').onchange = loadDay;
+$('study').onchange = renderList;
+$('toReport').onclick = openReport;
+$('repBack').onclick = () => show('vHome');
+$('repGo').onclick = runReport;
+$('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
+$('repSec').onchange = () => { $('repOut').textContent = ''; };
+// ================= التخزين المحلي =================
+const VERSION = '1.1';
+// التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
+const mem = {};
+function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { mem[k] = v; } }
+const DB = {
+  db: null,
+  open() {
+    return new Promise(res => {
+      try {
+        const r = indexedDB.open('absence-db', 1);
+        r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('sess', { keyPath: 'uid' }); };
+        r.onsuccess = () => { DB.db = r.result; res(true); };
+        r.onerror = r.onblocked = () => res(false);
+      } catch (e) { res(false); }
+    });
+  },
+  run(stores, mode, fn) {
+    return new Promise((res, rej) => {
+      const t = DB.db.transaction(stores, mode);
+      let out;
+      try { out = fn(t); } catch (e) { rej(e); return; }
+      t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
+      t.onerror = t.onabort = () => rej(t.error);
+    });
+  },
+  getKV(k) { return DB.run('kv', 'readonly', t => t.objectStore('kv').get(k)); },
+  setKV(k, v) { return DB.run('kv', 'readwrite', t => t.objectStore('kv').put(v, k)); },
+  allSess() { return DB.run('sess', 'readonly', t => t.objectStore('sess').getAll()); },
+  // استبدال كل المحاضرات بعملية واحدة (إما تنجح كلها أو لا شيء)
+  replaceSess(list) { return DB.run('sess', 'readwrite', t => { const st = t.objectStore('sess'); st.clear(); list.forEach(x => st.put(x)); }); }
+};
+let PKG = null, SESS = [], lastSync = '', storageMode = 'localStorage (احتياطي)';
+const failed = e => notify('تحذير: تعذر الحفظ في قاعدة البيانات المحلية. لا تُغلق التطبيق قبل إرسال المحاضرات.', 'warn');
+function saveSess() {
+  lsSet('sess', SESS);
+  if (DB.db) DB.replaceSess(SESS.map(x => JSON.parse(JSON.stringify(x)))).catch(failed);
+}
+function savePkg(p) {
+  lsSet('pkg', p);
+  if (DB.db) DB.setKV('pkg', p).catch(failed);
+}
+function saveLastSync(v) {
+  lsSet('lastSync', v);
+  if (DB.db) DB.setKV('lastSync', v).catch(() => {});
+}
+// تحميل البيانات عند التشغيل، مع نقل بيانات الإصدار القديم (localStorage) إلى IndexedDB
+async function loadStore() {
+  const ok = await DB.open();
+  const lsPkg = lsGet('pkg'), lsSess = lsGet('sess') || [];
+  if (!ok) { PKG = lsPkg; SESS = lsSess; lastSync = lsGet('lastSync') || ''; return; }
+  storageMode = 'IndexedDB';
+  PKG = (await DB.getKV('pkg')) || lsPkg;
+  lastSync = (await DB.getKV('lastSync')) || lsGet('lastSync') || '';
+  const byUid = {};
+  (await DB.allSess()).concat(PKG && lsPkg && PKG.t.id === lsPkg.t.id ? lsSess : []).forEach(x => {
+    const o = byUid[x.uid];
+    if (!o || (x.savedAt || '') > (o.savedAt || '') || (x.savedAt === o.savedAt && x.synced)) byUid[x.uid] = x;
+  });
+  SESS = Object.keys(byUid).map(k => byUid[k]);
+  if (PKG) { savePkg(PKG); saveSess(); }
+}
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+
+const FINAL = 'منتهية', DRAFT = 'مؤقتة', LATE_HOURS = 1, EDIT_HOURS = 24;
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+const dayName = d => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
+const absHours = (st, hrs) => st === 'غائب' ? hrs : st === 'متأخر' ? Math.min(LATE_HOURS, hrs) : 0;
+const LECS = () => PKG.lec.map(r => ({ id: String(r[0]), day: r[1], time: r[2], stage: r[3], section: r[4], course: r[5],
+  type: r[6], teacherNames: r[7], room: r[8], hours: Number(r[9]) || 2, study: r[10] }));
+const STUS = () => PKG.stu.map(r => ({ id: String(r[0]), name: r[1], stage: r[2], section: r[3], study: r[4] }));
+const sameCls = (s, l) => s.stage === l.stage && s.section === l.section && s.study === l.study;
+const gkey = l => [l.stage, l.section, l.course, l.type, l.study].join('|');
+const findSess = (date, id) => SESS.find(s => s.date === date && s.lec === id);
+const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+const expired = (date, lec) => Date.now() > Date.parse(date + 'T' + (lec.time || '00:00') + ':00+03:00') + (lec.hours + EDIT_HOURS) * 3600000;
+const countOf = (m, st) => Object.keys(m).filter(k => m[k] === st).length;
+
+// ================= واجهة العمل المحلية (بديل الخادم) =================
+const API = {
+  getDay(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) date = todayStr();
+    const dn = dayName(date);
+    const lectures = LECS().filter(l => l.day === dn)
+      .sort((a, b) => a.time.localeCompare(b.time) || a.section.localeCompare(b.section, 'ar'))
+      .map(l => { const s = findSess(date, l.id);
+        return Object.assign(l, { status: s ? s.status : '', absentCount: s ? countOf(s.marks, 'غائب') : 0, synced: !!(s && s.synced) }); });
+    return { date: date, today: todayStr(), day: dn, committee: false, lectures: lectures };
+  },
+  getLecture(date, id) {
+    const lec = LECS().find(l => l.id === id);
+    if (!lec) throw new Error('المحاضرة غير موجودة في ملف البيانات');
+    const s = findSess(date, id);
+    const final = !!(s && s.status === FINAL);
+    return { lecture: lec, day: dayName(date), students: STUS().filter(x => sameCls(x, lec)).map(x => ({ id: x.id, name: x.name })),
+      marks: s ? Object.assign({}, s.marks) : {}, status: s ? s.status : '', synced: !!(s && s.synced),
+      locked: final || expired(date, lec),
+      lockMsg: final ? (s.synced ? 'المحاضرة منتهية وأُرسلت إلى اللجنة ✔، والتعديل للجنة المركزية فقط.'
+        : 'المحاضرة منتهية ومحفوظة على جهازك، وستُرسل إلى اللجنة عند توفر الإنترنت. التعديل للجنة المركزية فقط.')
+        : 'انتهت مدة التعديل (' + EDIT_HOURS + ' ساعة بعد المحاضرة)، والتعديل للجنة المركزية فقط.' };
+  },
+  save(date, id, payload, finish) {
+    const lec = LECS().find(l => l.id === id);
+    if (!lec) throw new Error('المحاضرة غير موجودة');
+    if (dayName(date) !== lec.day) throw new Error('التاريخ لا يطابق يوم المحاضرة');
+    if (date > todayStr()) throw new Error('لا يمكن التسجيل لتاريخ قادم');
+    if (expired(date, lec)) throw new Error('انتهت مدة التعديل (' + EDIT_HOURS + ' ساعة بعد المحاضرة)، راجع اللجنة المركزية');
+    let s = findSess(date, id);
+    if (s && s.status === FINAL) throw new Error('المحاضرة منتهية، التعديل للجنة المركزية فقط');
+    const valid = {};
+    STUS().filter(x => sameCls(x, lec)).forEach(x => valid[x.id] = 1);
+    const m = {};
+    (payload || []).forEach(p => { if (valid[p.id] && ['غائب', 'متأخر', 'مجاز'].indexOf(p.st) >= 0) m[p.id] = p.st; });
+    if (!s) { s = { uid: uuid(), date: date, lec: id }; SESS.push(s); }
+    s.marks = m; s.status = finish ? FINAL : DRAFT; s.savedAt = new Date().toISOString(); s.synced = false; delete s.err;
+    saveSess();
+    return { count: countOf(m, 'غائب'), late: countOf(m, 'متأخر'), excused: countOf(m, 'مجاز'), status: s.status };
+  },
+  semesterOptions() {
+    const seen = {};
+    LECS().forEach(l => { seen[gkey(l)] = l.course; });
+    return Object.keys(seen).map(k => ({ key: k, label: seen[k] }));
+  },
+  semesterReport(gk, from, to) {
+    const lecs = LECS().filter(l => gkey(l) === gk);
+    if (!lecs.length) throw new Error('هذه المادة ليست ضمن جدولك');
+    const hoursOf = {}, ids = {};
+    lecs.forEach(l => { ids[l.id] = 1; hoursOf[l.id] = l.hours; });
+    const sess = {};
+    (PKG.ses || []).forEach(r => { if (ids[String(r[2])]) sess[r[1] + '|' + r[2]] = { key: r[0], date: r[1], lec: String(r[2]), hours: Number(r[3]) || 0, status: r[4] }; });
+    const absByKey = {};
+    (PKG.abs || []).forEach(r => { (absByKey[r[0]] = absByKey[r[0]] || []).push([String(r[1]), r[2]]); });
+    SESS.forEach(s => {
+      if (!ids[s.lec]) return;
+      const k = s.date + '|' + s.lec, b = sess[k];
+      if (b && b.status === FINAL && b.key !== s.uid) return; // سجّلتها اللجنة أو تدريسي آخر
+      sess[k] = { key: s.uid, date: s.date, lec: s.lec, hours: hoursOf[s.lec], status: s.status, marks: s.marks };
+    });
+    const list = Object.keys(sess).map(k => sess[k]).filter(x => (!from || x.date >= from) && (!to || x.date <= to));
+    const total = list.reduce((a, x) => a + x.hours, 0);
+    const per = {};
+    const add = (id, st, hrs) => {
+      const p = per[id] = per[id] || { n: 0, late: 0, exc: 0, h: 0 };
+      if (st === 'غائب') p.n++; else if (st === 'متأخر') p.late++; else if (st === 'مجاز') p.exc++;
+      p.h += absHours(st, hrs);
+    };
+    list.forEach(x => {
+      if (x.marks) Object.keys(x.marks).forEach(id => add(id, x.marks[id], x.hours));
+      else (absByKey[x.key] || []).forEach(a => add(a[0], a[1], x.hours));
+    });
+    const rows = STUS().filter(x => sameCls(x, lecs[0])).map(x => { const p = per[x.id] || { n: 0, late: 0, exc: 0, h: 0 };
+      return { id: x.id, name: x.name, n: p.n, late: p.late, exc: p.exc, h: p.h, pct: total ? Math.round((total - p.h) / total * 100) : null }; });
+    return { lectures: list.length, finished: list.filter(x => x.status === FINAL).length, totalHours: total, rows: rows };
+  }
+};
+
+// ================= الإرسال إلى اللجنة =================
+let syncing = false;
+const pending = () => SESS.filter(s => s.status === FINAL && !s.synced);
+async function syncNow(manual) {
+  if (!PKG || syncing) return;
+  const list = pending();
+  if (!list.length) { if (manual) notify('لا توجد محاضرات بانتظار الإرسال', 'ok'); return; }
+  if (!manual && !navigator.onLine) return;
+  syncing = true; renderSync();
+  try {
+    const res = await fetch(PKG.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: PKG.t.token, sessions: list.map(s => ({ uid: s.uid, date: s.date, lec: s.lec, savedAt: s.savedAt,
+        marks: Object.keys(s.marks).map(id => ({ id: id, st: s.marks[id] })) })) }) });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'فشل الإرسال');
+    let ok = 0, bad = 0;
+    list.forEach(s => { const r = j.results[s.uid];
+      if (r === 'ok' || r === 'exists') { s.synced = true; delete s.err; ok++; } else { s.err = r || 'لم يُعرف السبب'; bad++; } });
+    saveSess();
+    if (ok) { lastSync = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' }); saveLastSync(lastSync); }
+    notify(bad ? 'أُرسلت ' + ok + ' وتعذر إرسال ' + bad + ' (راجع التفاصيل)' : 'تم إرسال ' + ok + ' محاضرة إلى اللجنة ✔', bad ? 'warn' : 'ok');
+  } catch (e) {
+    if (manual) notify('تعذر الإرسال الآن (لا يوجد اتصال أو الخدمة غير متاحة). سيُعاد تلقائياً لاحقاً.', 'warn');
+  } finally {
+    syncing = false; renderSync();
+    if (DAY && !$('vHome').hidden) renderList();
+  }
+}
+function renderSync() {
+  const bar = $('syncbar');
+  if (!bar) return;
+  const list = pending();
+  bar.textContent = '';
+  bar.className = 'sbar ' + (list.length ? 'warn' : 'ok');
+  bar.appendChild(h('div', '', (navigator.onLine ? '🟢 متصل' : '🔴 غير متصل') + ' | بانتظار الإرسال: ' + list.length +
+    (syncing ? ' | جارٍ الإرسال...' : '') + (lastSync ? ' | آخر إرسال: ' + lastSync : '')));
+  SESS.filter(s => s.err).forEach(s => bar.appendChild(h('div', 'er', 'رُفضت محاضرة ' + s.date + ': ' + s.err)));
+  const row = h('div', 'bar');
+  const go = h('button', '', 'إرسال الآن'); go.onclick = () => syncNow(true); go.disabled = syncing;
+  const st = h('button', 'sec', 'ملف البيانات'); st.onclick = openSetup;
+  row.append(go, st);
+  bar.appendChild(row);
+  document.querySelectorAll('#doneSync').forEach(e => {
+    const s = SESS.find(x => x.uid === e.dataset.uid);
+    e.className = 'sbar ' + (s && s.synced ? 'ok' : 'warn');
+    e.textContent = s && s.synced ? 'أُرسلت إلى اللجنة ✔' : 'محفوظة على جهازك، وتُرسل إلى اللجنة تلقائياً عند توفر الإنترنت';
+  });
+}
+
+// ================= استيراد ملف البيانات =================
+function importPackage(text) {
+  let p;
+  try { p = JSON.parse(text); } catch (e) { throw new Error('الملف غير صالح، تأكد أنك نسخت المحتوى كاملاً'); }
+  if (!p || p.v !== 1 || !p.t || !p.t.token || !Array.isArray(p.lec) || !Array.isArray(p.stu)) throw new Error('هذا ليس ملف بيانات صحيحاً');
+  if (PKG && PKG.t.id !== p.t.id) {
+    if (pending().length) throw new Error('على هذا الجهاز محاضرات غير مرسلة لتدريسي آخر، أرسلها أولاً');
+    SESS = []; saveSess();
+  }
+  PKG = p; savePkg(p);
+}
+function openSetup() {
+  show('vSetup');
+  $('pkgBack').hidden = !PKG;
+  $('pkgInfo').textContent = '';
+  if (PKG) {
+    $('pkgInfo').append(h('div', '', 'التدريسي: ' + PKG.t.name), h('div', 'note', 'تاريخ إنشاء الملف: ' + PKG.made +
+      ' | المحاضرات: ' + PKG.lec.length + ' | الطلبة: ' + PKG.stu.length));
+  } else $('pkgInfo').appendChild(h('div', '', 'لم يُستورد ملف بيانات بعد.'));
+}
+$('pkgGo').onclick = async () => {
+  try {
+    const f = $('pkgFile').files[0];
+    const text = f ? await f.text() : $('pkgText').value.trim();
+    if (!text) throw new Error('اختر الملف أو الصق محتواه');
+    importPackage(text);
+    $('pkgFile').value = ''; $('pkgText').value = '';
+    notify('تم استيراد ملف البيانات ✔', 'ok');
+    show('vHome'); loadDay(); renderSync(); syncNow(false);
+  } catch (e) { notify(e.message, 'bad'); }
+};
+$('pkgBack').onclick = () => show('vHome');
+
+// ================= التشغيل =================
+async function showStorage() {
+  let persisted = '';
+  try { if (navigator.storage && navigator.storage.persisted) persisted = (await navigator.storage.persisted()) ? ' | حماية من الحذف: مفعّلة' : ' | حماية من الحذف: غير مفعّلة'; } catch (e) {}
+  $('ver').textContent = 'إصدار التطبيق ' + VERSION + ' | التخزين: ' + storageMode + persisted;
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.addEventListener('online', () => { renderSync(); syncNow(false); });
+window.addEventListener('offline', renderSync);
+setInterval(() => syncNow(false), 60000);
+loadStore().then(() => {
+  if (PKG) { loadDay(); renderSync(); syncNow(false); } else openSetup();
+  showStorage();
+});
+
+</script>
+</body>
+</html>
