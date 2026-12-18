@@ -96,7 +96,7 @@
  <section id="vHome">
   <div class="bar"><input type="date" id="date"><div class="day" id="dayName"></div></div>
   <div class="bar"><select id="study"></select><button class="sec" id="toReport">تقرير الفصل</button></div>
-  <div id="testbar" class="sbar warn" hidden>وضع التجربة مفعّل: قيد الـ24 ساعة معطّل. لا تستخدمه في العمل الفعلي. (اضغط على سطر الإصدار أسفل الصفحة 5 مرات لإيقافه)</div>
+  <div id="testbar" class="sbar warn" hidden>وضع التجربة مفعّل: قيد الـ24 ساعة معطّل. لا تستخدمه في العمل الفعلي. (اضغط على سطر الإصدار أسفل الصفحة 5 مرات لإيقافه) <button id="wipeBtn" class="sec" style="margin-top:6px">مسح محاضرات التجربة من هذا الجهاز</button></div>
   <div id="syncbar" class="sbar ok"></div>
   <div id="sum" class="note"></div>
   <div id="list"></div>
@@ -420,7 +420,7 @@ function openReport() {
 function lvOf(h) { return h >= 12 ? 'راسب في المادة' : h >= 10 ? 'إنذار ثاني' : h >= 8 ? 'إنذار أول' : h >= 6 ? 'تنبيه' : ''; }
 function renderReport(out, r) {
   out.appendChild(h('div', 'note', 'المحاضرات المسجلة: ' + r.lectures + ' (منتهية: ' + r.finished + ') | مجموع الساعات: ' + r.totalHours));
-  out.appendChild(h('div', 'note', 'الساعات المحتسبة: الغائب كل ساعات المحاضرة، والمتأخر ساعة، والمجاز لا تُحتسب. المستوى: 6 ساعات تنبيه، 8 إنذار أول، 10 إنذار ثاني، 12 راسب في المادة. التقرير للاطلاع فقط.'));
+  out.appendChild(h('div', 'note', 'الساعات المحتسبة: الغائب كل ساعات المحاضرة، والمتأخر ساعة، والمجاز لا تُحتسب. نسبة الغياب = الساعات المحتسبة ÷ مجموع الساعات. المستوى: 6 ساعات تنبيه، 8 إنذار أول، 10 إنذار ثاني، 12 راسب في المادة. التقرير للاطلاع فقط.'));
   const none = r.rows.filter(s => s.h === 0).length;
   out.appendChild(h('div', 'note', 'بلا أي ساعة غياب: ' + none + ' طالب | ساعاتهم 2 فأقل: ' + r.rows.filter(s => s.h <= 2).length + ' طالب'));
   const fl = h('select');
@@ -435,13 +435,13 @@ function renderReport(out, r) {
     const rows = r.rows.filter(s => v === 'all' || (v === 'warn' ? s.h >= 6 : s.h <= Number(v)));
     const t = h('table');
     const head = h('tr');
-    ['#', 'الاسم', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'الحضور', 'المستوى'].forEach(x => head.appendChild(h('th', '', x)));
+    ['#', 'الاسم', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'نسبة الغياب', 'المستوى'].forEach(x => head.appendChild(h('th', '', x)));
     t.appendChild(head);
     rows.forEach((s, i) => {
       const lv = lvOf(s.h);
       const tr = h('tr', s.h >= 12 ? 'lv4' : s.h >= 10 ? 'lv3' : s.h >= 8 ? 'lv2' : s.h >= 6 ? 'lv1' : (s.pct !== null && s.pct < 75 ? 'low' : ''));
       tr.append(h('td', '', String(i + 1)), h('td', 'n', s.name), h('td', '', String(s.n)), h('td', '', String(s.late)),
-        h('td', '', String(s.exc)), h('td', '', String(s.h)), h('td', '', s.pct === null ? '-' : s.pct + '%'), h('td', '', lv || '-'));
+        h('td', '', String(s.exc)), h('td', '', String(s.h)), h('td', '', s.pct === null ? '-' : (100 - s.pct) + '%'), h('td', '', lv || '-'));
       t.appendChild(tr);
     });
     box.appendChild(t);
@@ -484,7 +484,7 @@ $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '1.4';
+const VERSION = '1.5';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
@@ -707,6 +707,10 @@ function importPackage(text) {
   }
   PKG = p; savePkg(p);
 }
+$('wipeBtn').onclick = () => {
+  if (!confirm('سيُمسح كل ما سجلته من محاضرات على هذا الجهاز (ملف البيانات يبقى). هل أنت متأكد؟')) return;
+  SESS = []; saveSess(); notify('تم مسح المحاضرات المحفوظة على هذا الجهاز', 'ok'); loadDay();
+};
 function openSetup() {
   show('vSetup');
   $('pkgBack').hidden = !PKG;
