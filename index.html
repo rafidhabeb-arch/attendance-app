@@ -95,6 +95,7 @@
  <section id="vHome">
   <div class="bar"><input type="date" id="date"><div class="day" id="dayName"></div></div>
   <div class="bar"><select id="study"></select><button class="sec" id="toReport">تقرير الفصل</button></div>
+  <div id="testbar" class="sbar warn" hidden>وضع التجربة مفعّل: قيد الـ24 ساعة معطّل. لا تستخدمه في العمل الفعلي. (اضغط على سطر الإصدار أسفل الصفحة 5 مرات لإيقافه)</div>
   <div id="syncbar" class="sbar ok"></div>
   <div id="sum" class="note"></div>
   <div id="list"></div>
@@ -170,7 +171,8 @@ function loadDay() {
     $('date').value = d.date;
     $('date').max = d.today;
     $('dayName').textContent = d.day;
-    $('who').textContent = PKG.t.name;
+    $('who').textContent = PKG.t.name + (TEST ? ' | وضع التجربة' : '');
+    $('testbar').hidden = !TEST;
     refreshDates();
     if (!$('study').options.length) ['الصباحية', 'المسائية'].forEach(x => { const o = h('option', '', 'الدراسة ' + x); o.value = x; $('study').appendChild(o); });
     renderList();
@@ -463,7 +465,7 @@ $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '1.1';
+const VERSION = '1.2';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
@@ -539,7 +541,8 @@ const sameCls = (s, l) => s.stage === l.stage && s.section === l.section && s.st
 const gkey = l => [l.stage, l.section, l.course, l.type, l.study].join('|');
 const findSess = (date, id) => SESS.find(s => s.date === date && s.lec === id);
 const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
-const expired = (date, lec) => Date.now() > Date.parse(date + 'T' + (lec.time || '00:00') + ':00+03:00') + (lec.hours + EDIT_HOURS) * 3600000;
+let TEST = lsGet('test') === true;
+const expired = (date, lec) => !TEST && Date.now() > Date.parse(date + 'T' + (lec.time || '00:00') + ':00+03:00') + (lec.hours + EDIT_HOURS) * 3600000;
 const countOf = (m, st) => Object.keys(m).filter(k => m[k] === st).length;
 
 // ================= واجهة العمل المحلية (بديل الخادم) =================
@@ -703,6 +706,18 @@ $('pkgGo').onclick = async () => {
 $('pkgBack').onclick = () => show('vHome');
 
 // ================= التشغيل =================
+// 5 ضغطات على سطر الإصدار تبدّل وضع التجربة (يعطّل قيد الـ24 ساعة محلياً)
+let taps = [];
+$('ver').onclick = () => {
+  const now = Date.now();
+  taps = taps.filter(t => now - t < 4000).concat(now);
+  if (taps.length < 5) return;
+  taps = [];
+  TEST = !TEST;
+  lsSet('test', TEST);
+  notify(TEST ? 'تم تفعيل وضع التجربة: قيد الـ24 ساعة معطّل' : 'تم إيقاف وضع التجربة', TEST ? 'warn' : 'ok');
+  if (PKG) { show('vHome'); loadDay(); }
+};
 async function showStorage() {
   let persisted = '';
   try { if (navigator.storage && navigator.storage.persisted) persisted = (await navigator.storage.persisted()) ? ' | حماية من الحذف: مفعّلة' : ' | حماية من الحذف: غير مفعّلة'; } catch (e) {}
