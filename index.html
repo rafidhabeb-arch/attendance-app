@@ -63,6 +63,7 @@
  td.n{text-align:right}
  th{background:#dbe9f8}
  tr.low td{background:#fde8e6}
+  tr.lv1 td{background:#fff4c2} tr.lv2 td{background:#ffd9a8} tr.lv3 td{background:#ffb3a8} tr.lv4 td{background:#f08a84;font-weight:700}
  .note{color:var(--mut);font-size:13px;margin:6px 0}
  .dfield{position:relative;flex:1;min-width:130px}
  .dfield .dtxt{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;border:1px solid #9db8d6;border-radius:10px;background:#fbfdff;font-weight:bold;direction:rtl}
@@ -416,20 +417,38 @@ function openReport() {
     fillSections($('repSec'), opts, $('repCourse').value);
   });
 }
+function lvOf(h) { return h >= 12 ? 'راسب في المادة' : h >= 10 ? 'إنذار ثاني' : h >= 8 ? 'إنذار أول' : h >= 6 ? 'تنبيه' : ''; }
 function renderReport(out, r) {
   out.appendChild(h('div', 'note', 'المحاضرات المسجلة: ' + r.lectures + ' (منتهية: ' + r.finished + ') | مجموع الساعات: ' + r.totalHours));
-  out.appendChild(h('div', 'note', 'الساعات المحتسبة: الغائب كل ساعات المحاضرة، والمتأخر ساعة، والمجاز لا تُحتسب. نسبة الحضور = (مجموع الساعات − الساعات المحتسبة) ÷ مجموع الساعات. التقرير للاطلاع فقط.'));
-  const t = h('table');
-  const head = h('tr');
-  ['#', 'الاسم', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'الحضور'].forEach(x => head.appendChild(h('th', '', x)));
-  t.appendChild(head);
-  r.rows.forEach((s, i) => {
-    const tr = h('tr', s.pct !== null && s.pct < 75 ? 'low' : '');
-    tr.append(h('td', '', String(i + 1)), h('td', 'n', s.name), h('td', '', String(s.n)), h('td', '', String(s.late)),
-      h('td', '', String(s.exc)), h('td', '', String(s.h)), h('td', '', s.pct === null ? '-' : s.pct + '%'));
-    t.appendChild(tr);
-  });
-  out.appendChild(t);
+  out.appendChild(h('div', 'note', 'الساعات المحتسبة: الغائب كل ساعات المحاضرة، والمتأخر ساعة، والمجاز لا تُحتسب. المستوى: 6 ساعات تنبيه، 8 إنذار أول، 10 إنذار ثاني، 12 راسب في المادة. التقرير للاطلاع فقط.'));
+  const none = r.rows.filter(s => s.h === 0).length;
+  out.appendChild(h('div', 'note', 'بلا أي ساعة غياب: ' + none + ' طالب | ساعاتهم 2 فأقل: ' + r.rows.filter(s => s.h <= 2).length + ' طالب'));
+  const fl = h('select');
+  [['all', 'عرض الكل'], ['0', 'بلا أي غياب (0 ساعة)'], ['2', 'ساعات الغياب 2 فأقل'], ['4', 'ساعات الغياب 4 فأقل'], ['warn', 'المنذَرون فقط (6 ساعات فأكثر)']]
+    .forEach(o => { const op = h('option', '', o[1]); op.value = o[0]; fl.appendChild(op); });
+  out.appendChild(fl);
+  const box = h('div');
+  out.appendChild(box);
+  const draw = () => {
+    box.textContent = '';
+    const v = fl.value;
+    const rows = r.rows.filter(s => v === 'all' || (v === 'warn' ? s.h >= 6 : s.h <= Number(v)));
+    const t = h('table');
+    const head = h('tr');
+    ['#', 'الاسم', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'الحضور', 'المستوى'].forEach(x => head.appendChild(h('th', '', x)));
+    t.appendChild(head);
+    rows.forEach((s, i) => {
+      const lv = lvOf(s.h);
+      const tr = h('tr', s.h >= 12 ? 'lv4' : s.h >= 10 ? 'lv3' : s.h >= 8 ? 'lv2' : s.h >= 6 ? 'lv1' : (s.pct !== null && s.pct < 75 ? 'low' : ''));
+      tr.append(h('td', '', String(i + 1)), h('td', 'n', s.name), h('td', '', String(s.n)), h('td', '', String(s.late)),
+        h('td', '', String(s.exc)), h('td', '', String(s.h)), h('td', '', s.pct === null ? '-' : s.pct + '%'), h('td', '', lv || '-'));
+      t.appendChild(tr);
+    });
+    box.appendChild(t);
+    if (!rows.length) box.appendChild(h('div', 'note', 'لا يوجد طلاب بهذا الشرط'));
+  };
+  fl.onchange = draw;
+  draw();
 }
 function runReport() {
   $('repOut').textContent = '';
@@ -465,7 +484,7 @@ $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '1.3';
+const VERSION = '1.4';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
