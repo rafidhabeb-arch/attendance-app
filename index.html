@@ -98,6 +98,11 @@
  <section id="vHome">
   <div class="bar"><input type="date" id="date"><div class="day" id="dayName"></div></div>
   <div class="bar"><select id="study"></select><button class="sec" id="toReport">تقرير الفصل</button></div>
+  <div class="box" id="modeBox">
+   <div id="modeStatus" class="note" style="font-weight:bold;margin-bottom:8px">وضع التشغيل: اعتيادي</div>
+   <button class="sec" id="modeToggle" style="width:100%">التبديل إلى الوضع التجريبي</button>
+   <div class="note">تنبيه: الوضع التجريبي يعطّل قيد الـ24 ساعة فقط، ولا يمنع إرسال المحاضرات إلى اللجنة.</div>
+  </div>
   <div id="testbar" class="sbar warn" hidden>وضع التجربة مفعّل: قيد الـ24 ساعة معطّل. لا تستخدمه في العمل الفعلي. (اضغط على سطر الإصدار أسفل الصفحة 5 مرات لإيقافه) <button id="wipeBtn" class="sec" style="margin-top:6px">مسح محاضرات التجربة من هذا الجهاز</button></div>
   <div id="syncbar" class="sbar ok"></div>
   <div id="copybar" class="sbar warn" hidden></div>
@@ -173,7 +178,25 @@ const statusCls = l => l.status === 'منتهية' ? 'final' : l.status === 'م�
 
 // ---------- الشاشة الرئيسية ----------
 let DAY = null;
+function updateModeUI() {
+  $('modeStatus').textContent = 'وضع التشغيل الحالي: ' + (TEST ? 'تجريبي' : 'اعتيادي');
+  $('modeToggle').textContent = TEST ? 'التبديل إلى الوضع الاعتيادي' : 'التبديل إلى الوضع التجريبي';
+  $('modeToggle').className = TEST ? 'ok' : 'sec';
+}
+function toggleMode() {
+  const next = !TEST;
+  const warning = next
+    ? 'سيُفعّل الوضع التجريبي ويُعطّل قيد الـ24 ساعة.\\n\\nتنبيه: هذا الوضع لا يعزل البيانات ولا يمنع إرسال المحاضرات إلى اللجنة الحقيقية. هل تريد المتابعة؟'
+    : 'سيُوقف الوضع التجريبي ويُعاد تطبيق قيد الـ24 ساعة. هل تريد المتابعة؟';
+  if (!confirm(warning)) return;
+  TEST = next;
+  lsSet('test', TEST);
+  updateModeUI();
+  notify(TEST ? 'تم تفعيل الوضع التجريبي' : 'تم تفعيل الوضع الاعتيادي', TEST ? 'warn' : 'ok');
+  if (PKG) loadDay();
+}
 function loadDay() {
+  updateModeUI();
   $('list').textContent = '';
   call('getDay', d => {
     DAY = d;
@@ -860,18 +883,8 @@ $('pkgRefresh').onclick = async () => {
 };
 
 // ================= التشغيل =================
-// 5 ضغطات على سطر الإصدار تبدّل وضع التجربة (يعطّل قيد الـ24 ساعة محلياً)
-let taps = [];
-$('ver').onclick = () => {
-  const now = Date.now();
-  taps = taps.filter(t => now - t < 4000).concat(now);
-  if (taps.length < 5) return;
-  taps = [];
-  TEST = !TEST;
-  lsSet('test', TEST);
-  notify(TEST ? 'تم تفعيل وضع التجربة: قيد الـ24 ساعة معطّل' : 'تم إيقاف وضع التجربة', TEST ? 'warn' : 'ok');
-  if (PKG) { show('vHome'); loadDay(); }
-};
+// أصبح التبديل بين الوضعين من الزر الظاهر في الشاشة الرئيسية.
+$('modeToggle').onclick = toggleMode;
 async function showStorage() {
   let persisted = '';
   try { if (navigator.storage && navigator.storage.persisted) persisted = (await navigator.storage.persisted()) ? ' | حماية من الحذف: مفعّلة' : ' | حماية من الحذف: غير مفعّلة'; } catch (e) {}
