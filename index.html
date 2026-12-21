@@ -98,11 +98,6 @@
  <section id="vHome">
   <div class="bar"><input type="date" id="date"><div class="day" id="dayName"></div></div>
   <div class="bar"><select id="study"></select><button class="sec" id="toReport">تقرير الفصل</button></div>
-  <div class="box" id="modeBox">
-   <div id="modeStatus" class="note" style="font-weight:bold;margin-bottom:8px">وضع التشغيل: اعتيادي</div>
-   <button class="sec" id="modeToggle" style="width:100%">التبديل إلى الوضع التجريبي</button>
-   <div class="note">تنبيه: الوضع التجريبي يعطّل قيد الـ24 ساعة فقط، ولا يمنع إرسال المحاضرات إلى اللجنة.</div>
-  </div>
   <div id="testbar" class="sbar warn" hidden>وضع التجربة مفعّل: قيد الـ24 ساعة معطّل. لا تستخدمه في العمل الفعلي. (اضغط على سطر الإصدار أسفل الصفحة 5 مرات لإيقافه) <button id="wipeBtn" class="sec" style="margin-top:6px">مسح محاضرات التجربة من هذا الجهاز</button></div>
   <div id="syncbar" class="sbar ok"></div>
   <div id="copybar" class="sbar warn" hidden></div>
@@ -178,25 +173,7 @@ const statusCls = l => l.status === 'منتهية' ? 'final' : l.status === 'م�
 
 // ---------- الشاشة الرئيسية ----------
 let DAY = null;
-function updateModeUI() {
-  $('modeStatus').textContent = 'وضع التشغيل الحالي: ' + (TEST ? 'تجريبي' : 'اعتيادي');
-  $('modeToggle').textContent = TEST ? 'التبديل إلى الوضع الاعتيادي' : 'التبديل إلى الوضع التجريبي';
-  $('modeToggle').className = TEST ? 'ok' : 'sec';
-}
-function toggleMode() {
-  const next = !TEST;
-  const warning = next
-    ? 'سيُفعّل الوضع التجريبي ويُعطّل قيد الـ24 ساعة.\\n\\nتنبيه: هذا الوضع لا يعزل البيانات ولا يمنع إرسال المحاضرات إلى اللجنة الحقيقية. هل تريد المتابعة؟'
-    : 'سيُوقف الوضع التجريبي ويُعاد تطبيق قيد الـ24 ساعة. هل تريد المتابعة؟';
-  if (!confirm(warning)) return;
-  TEST = next;
-  lsSet('test', TEST);
-  updateModeUI();
-  notify(TEST ? 'تم تفعيل الوضع التجريبي' : 'تم تفعيل الوضع الاعتيادي', TEST ? 'warn' : 'ok');
-  if (PKG) loadDay();
-}
 function loadDay() {
-  updateModeUI();
   $('list').textContent = '';
   call('getDay', d => {
     DAY = d;
@@ -470,9 +447,10 @@ function renderReport(out, r, title) {
   out.appendChild(h('div', 'note', 'بلا أي ساعة غياب: ' + r.rows.filter(s => s.h === 0).length + ' طالب | ساعاتهم 2 فأقل: ' + r.rows.filter(s => s.h <= 2).length + ' طالب'));
   const fl = h('select');
   FILTERS.forEach(o => { const op = h('option', '', o[1]); op.value = o[0]; fl.appendChild(op); });
-  const cp = h('button', 'sec', 'نسخ التقرير');
+  const ex = h('button', 'ok', 'تصدير Excel');
+  const pdf = h('button', 'sec', 'طباعة / حفظ PDF');
   const bar = h('div', 'bar');
-  bar.append(fl, cp);
+  bar.append(fl, ex, pdf);
   out.appendChild(bar);
   const box = h('div');
   out.appendChild(box);
@@ -494,12 +472,24 @@ function renderReport(out, r, title) {
     box.appendChild(t);
     if (!shown.length) box.appendChild(h('div', 'note', 'لا يوجد طلاب بهذا الشرط'));
   };
-  cp.onclick = () => {
-    const lines = [(title || 'تقرير الفصل') + (fl.value !== 'all' ? ' | ' + fl.options[fl.selectedIndex].text : ''),
-      'المحاضرات المسجلة: ' + r.lectures + ' | مجموع الساعات: ' + r.totalHours,
-      ['#', 'الاسم', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'نسبة الغياب', 'المستوى'].join('\t')]
-      .concat(shown.map((s, i) => [i + 1, s.name, s.n, s.late, s.exc, s.h, s.pct === null ? '-' : (100 - s.pct) + '%', lvOf(s.h) || '-'].join('\t')));
-    if (copyText(lines.join('\n'))) { notify('تم نسخ التقرير (' + shown.length + ' طالب)', 'ok'); if (window.onReportCopied) window.onReportCopied(); }
+  const reportTitle = () => (title || 'تقرير الفصل') + (fl.value !== 'all' ? ' | ' + fl.options[fl.selectedIndex].text : '');
+  const exportRows = () => shown.map((s, i) => [i + 1, s.name, s.n, s.late, s.exc, s.h,
+    s.pct === null ? '-' : (100 - s.pct) + '%', lvOf(s.h) || '-', '', '']);
+  const headers = ['#', 'اسم الطالب', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'نسبة الغياب', 'المستوى', 'ملاحظات 1', 'ملاحظات 2'];
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const tableHtml = () => '<table><thead><tr>' + headers.map(x => '<th>' + esc(x) + '</th>').join('') + '</tr></thead><tbody>' +
+    exportRows().map(row => '<tr>' + row.map((v, i) => '<td' + (i === 1 ? ' class="name"' : '') + '>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+  ex.onclick = () => {
+    const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><style>body{font-family:Tahoma,Arial;direction:rtl}h2,p{text-align:center}table{border-collapse:collapse;width:100%}th,td{border:1px solid #718096;padding:7px;text-align:center}th{background:#dbe9f8;font-weight:bold}.name{text-align:right}tbody tr:nth-child(even){background:#f3f6fa}</style></head><body dir="rtl"><h2>' + esc(reportTitle()) + '</h2><p>المحاضرات المسجلة: ' + r.lectures + ' | المنتهية: ' + r.finished + ' | مجموع الساعات: ' + r.totalHours + '</p>' + tableHtml() + '</body></html>';
+    const blob = new Blob(['\ufeff', html], {type:'application/vnd.ms-excel;charset=utf-8'});
+    const url = URL.createObjectURL(blob); const a = h('a'); a.href = url; a.download = 'تقرير_الفصل.xls'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+  pdf.onclick = () => {
+    const w = window.open('', '_blank');
+    if (!w) { notify('اسمح بفتح النافذة المنبثقة لحفظ التقرير PDF', 'warn'); return; }
+    w.document.open();
+    w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(reportTitle()) + '</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:Tahoma,Arial;color:#17212b}h2,p{text-align:center}table{border-collapse:collapse;width:100%;font-size:11px}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #667085;padding:6px;text-align:center}th{background:#dbe9f8!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}.name{text-align:right}tbody tr:nth-child(even){background:#f3f6fa!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}</style></head><body><h2>' + esc(reportTitle()) + '</h2><p>المحاضرات المسجلة: ' + r.lectures + ' | المنتهية: ' + r.finished + ' | مجموع الساعات: ' + r.totalHours + '</p>' + tableHtml() + '<script>window.onload=()=>setTimeout(()=>window.print(),300);<\/script></body></html>');
+    w.document.close();
   };
   fl.onchange = draw;
   draw();
@@ -883,8 +873,18 @@ $('pkgRefresh').onclick = async () => {
 };
 
 // ================= التشغيل =================
-// أصبح التبديل بين الوضعين من الزر الظاهر في الشاشة الرئيسية.
-$('modeToggle').onclick = toggleMode;
+// 5 ضغطات على سطر الإصدار تبدّل وضع التجربة (يعطّل قيد الـ24 ساعة محلياً)
+let taps = [];
+$('ver').onclick = () => {
+  const now = Date.now();
+  taps = taps.filter(t => now - t < 4000).concat(now);
+  if (taps.length < 5) return;
+  taps = [];
+  TEST = !TEST;
+  lsSet('test', TEST);
+  notify(TEST ? 'تم تفعيل وضع التجربة: قيد الـ24 ساعة معطّل' : 'تم إيقاف وضع التجربة', TEST ? 'warn' : 'ok');
+  if (PKG) { show('vHome'); loadDay(); }
+};
 async function showStorage() {
   let persisted = '';
   try { if (navigator.storage && navigator.storage.persisted) persisted = (await navigator.storage.persisted()) ? ' | حماية من الحذف: مفعّلة' : ' | حماية من الحذف: غير مفعّلة'; } catch (e) {}
