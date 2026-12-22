@@ -480,8 +480,8 @@ function copyText(text) {
 }
 
 // ---------- جدول تقرير الفصل ----------
-const CELL = { p: ['✓', 'cp'], a: ['غ', 'ca'], l: ['ت', 'cl'], e: ['ج', 'ce'], '-': ['—', 'cn'] };
-const LEGEND = '✓ حاضر | غ غائب | ت متأخر | ج مجاز | — لم يكن منتسباً بعد';
+const CELL = { p: ['ح', 'cp'], a: ['غ', 'ca'], l: ['مت', 'cl'], e: ['مج', 'ce'], '-': ['—', 'cn'] };
+const LEGEND = 'ح = حاضر | غ = غائب | مج = مجاز | مت = متأخر | — = لم يكن منتسباً بعد';
 const dmy = d => d.slice(8) + '/' + d.slice(5, 7);
 const colLabel = c => dmy(c.date) + (c.mk ? ' تع' : '');
 const TOT_HEAD = ['غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'نسبة الغياب', 'المستوى'];
@@ -644,7 +644,9 @@ function reportXlsx(r, shown, title) {
   const lvStyle = (hh, stripe) => hh >= 12 ? 10 : hh >= 10 ? 9 : hh >= 8 ? 8 : hh >= 6 ? 7 : (stripe ? 19 : 18);
   const rows = [];
   rows.push([{ v: title, s: 15 }]);
-  rows.push([{ v: LEGEND + ' | المحاضرات المنتهية: ' + r.lectures + ' | مجموع الساعات: ' + r.totalHours, s: 0 }]);
+  // توضيح دليل الرموز في صف مستقل لتجنب تداخل علامة الصح مع الأرقام في Excel العربي.
+  rows.push([{ v: 'ح = حاضر | غ = غائب | مج = مجاز | مت = متأخر | — = لم يكن منتسباً بعد', s: 0 }]);
+  rows.push([{ v: 'المحاضرات المنتهية: ' + r.lectures + ' | مجموع الساعات: ' + r.totalHours, s: 0 }]);
   const head = [{ v: 'اسم الطالب', s: 12 }].concat(r.cols.map(c => ({ v: colLabel(c), s: 12 })), [{ v: '', s: 12 }, { v: '', s: 12 }], TOT_HEAD.map(x => ({ v: x, s: 12 })));
   rows.push(head);
   shown.forEach((s, i) => {
@@ -668,9 +670,10 @@ function reportXlsx(r, shown, title) {
     sd += '</row>';
   });
   const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="1" ySplit="3" topLeftCell="B4" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>' +
+    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="1" ySplit="4" topLeftCell="B5" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>' +
     '<sheetFormatPr defaultRowHeight="18"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>' +
-    '<sheetData>' + sd + '</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
+    '<sheetData>' + sd + '</sheetData><mergeCells count="2"><mergeCell ref="A2:' + colRef(nCols - 1) + '2"/><mergeCell ref="A3:' + colRef(nCols - 1) + '3"/></mergeCells>' +
+    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
     '<pageSetup orientation="landscape" paperSize="9" fitToHeight="0"/></worksheet>';
   const files = [
     { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
@@ -722,11 +725,32 @@ $('repBack').onclick = () => {
   if (reportBackArmed) history.back();
   else { show('vHome'); if (PKG) loadDay(); }
 };
+let exitGuardArmed = false;
+let allowAppExit = false;
+function armExitGuard() {
+  try {
+    history.pushState({ ...(history.state || {}), attendanceExitGuard: true }, '', location.href);
+    exitGuardArmed = true;
+  } catch (e) { exitGuardArmed = false; }
+}
+// احتفظ بإدخال تاريخ داخل التطبيق لاعتراض زر الرجوع قبل مغادرة الشاشة الرئيسية.
+armExitGuard();
 window.addEventListener('popstate', () => {
   if (!$('vRep').hidden) {
     reportBackArmed = false;
     show('vHome');
     if (PKG) loadDay();
+    armExitGuard();
+    return;
+  }
+  if (allowAppExit) return;
+  const leave = window.confirm('هل أنت متأكد من رغبتك في الخروج من منظومة الغيابات؟');
+  if (leave) {
+    allowAppExit = true;
+    // اسمح للمتصفح بإكمال الرجوع بعد تأكيد المستخدم.
+    history.back();
+  } else {
+    armExitGuard();
   }
 });
 $('repGo').onclick = runReport;
