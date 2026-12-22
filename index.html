@@ -85,8 +85,36 @@
  #syncbar .er{color:#b3261e;margin-top:4px}
  textarea.pk{min-height:120px;background:#fff;border:1px solid #9db8d6}
  [hidden]{display:none!important}
-#toTop{position:fixed;bottom:18px;left:14px;z-index:50;width:46px;height:46px;border-radius:50%;padding:0;font-size:22px;box-shadow:0 2px 8px #0004}
+#toTop{position:fixed;bottom:18px;left:50%;margin-left:-23px;z-index:50;width:46px;height:46px;border-radius:50%;padding:0;font-size:22px;box-shadow:0 2px 8px #0004}
  .by{color:#0b5cad;font-weight:600}
+ .mwrap{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:8px;background:#fff;-webkit-overflow-scrolling:touch;margin:8px 0}
+ table.mt{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+ .mt th,.mt td{border-bottom:1px solid var(--line);border-left:1px solid var(--line);padding:5px 6px;white-space:nowrap;text-align:center}
+ .mt th{position:sticky;top:0;background:#dbe9f8;z-index:2}
+ .mt .sn{position:sticky;right:0;background:#fff;z-index:1;text-align:right;min-width:150px;font-weight:600}
+ .mt th.sn{z-index:3;background:#dbe9f8}
+ .mt th.dc{cursor:pointer;min-width:46px}.mt th.mk{background:#fff0c2}
+ .cp{color:#1e7d46;background:#e6f5ec}.ca{background:#f8c9c4;color:#b3261e;font-weight:700}.cl{background:#fde3b3;color:#8a5200;font-weight:700}.ce{background:#cddcf7;color:#1c4aa0;font-weight:700}.cn{background:#eee;color:#999}
+ .mt tr.r1 td.sn,.mt tr.r1 td.tt{background:#fff4c2}.mt tr.r2 td.sn,.mt tr.r2 td.tt{background:#ffd9a8}.mt tr.r3 td.sn,.mt tr.r3 td.tt{background:#ffb3a8}.mt tr.r4 td.sn,.mt tr.r4 td.tt{background:#f08a84;font-weight:700}
+ .mkl{display:flex;gap:8px;align-items:center;margin:4px 2px;font-weight:600;font-size:14px}
+ .mkl input{width:20px;height:20px}
+ button.hide{padding:3px 10px;font-size:12px;margin-right:6px}
+ #printArea{display:none}
+ @media print{
+  body>*:not(#printArea){display:none!important}
+  #printArea{display:block!important;direction:rtl;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#fff}
+  @page{size:A4 landscape;margin:8mm}
+  #printArea h3{margin:0 0 4px;font-size:14px}.pn{font-size:10px;margin-bottom:4px}
+  #printArea table.mt{width:100%;min-width:0;font-size:9px;border-collapse:collapse}
+  #printArea .mt th,#printArea .mt td{border:1px solid #888;padding:2px 3px;position:static;background-clip:padding-box}
+  #printArea .mt th{background:#dbe9f8}
+  #printArea .mt .sn{min-width:0;white-space:nowrap}
+  #printArea thead{display:table-header-group}#printArea tr{page-break-inside:avoid}
+ }
+.tbadge{position:fixed;bottom:14px;right:12px;width:34px;height:34px;border-radius:50%;padding:0;font-size:16px;opacity:.7;z-index:40}
+ #tpanel{position:fixed;bottom:56px;right:12px;z-index:41;background:#fff8e1;border:1px solid #e0c060;border-radius:10px;padding:8px;font-size:12px;display:flex;flex-direction:column;gap:6px;width:190px}
+ #tpanel[hidden]{display:none}
+ #tpanel button{padding:6px;font-size:12px}
 </style>
 </head>
 <body>
@@ -97,8 +125,8 @@
 
  <section id="vHome">
   <div class="bar"><input type="date" id="date"><div class="day" id="dayName"></div></div>
+  <label class="mkl"><input type="checkbox" id="mkChk"> محاضرة تعويضية (في غير يومها)</label>
   <div class="bar"><select id="study"></select><button class="sec" id="toReport">تقرير الفصل</button></div>
-  <div id="testbar" class="sbar warn" hidden>وضع التجربة مفعّل: قيد الـ24 ساعة معطّل. لا تستخدمه في العمل الفعلي. (اضغط على سطر الإصدار أسفل الصفحة 5 مرات لإيقافه) <button id="wipeBtn" class="sec" style="margin-top:6px">مسح محاضرات التجربة من هذا الجهاز</button></div>
   <div id="syncbar" class="sbar ok"></div>
   <div id="copybar" class="sbar warn" hidden></div>
   <div id="sum" class="note"></div>
@@ -133,6 +161,8 @@
   <div id="repOut"></div>
  </section>
  <button id="toTop" hidden title="رجوع للأعلى">↑</button>
+ <button id="testbar" class="tbadge" hidden title="وضع التجربة">🧪</button>
+ <div id="tpanel" hidden><b>وضع التجربة مفعّل</b><button id="offBtn" class="sec">إيقاف وضع التجربة</button><button id="wipeBtn" class="sec">مسح محاضرات التجربة</button><button id="tClose" class="sec">إغلاق</button></div>
  <div class="note" id="ver" style="text-align:center;margin-top:18px"></div>
 </main>
 
@@ -172,21 +202,21 @@ const statusText = l => l.status === 'منتهية' ? 'منتهية - ' + l.abse
 const statusCls = l => l.status === 'منتهية' ? 'final' : l.status === 'مؤقتة' ? 'draft' : '';
 
 // ---------- الشاشة الرئيسية ----------
-let DAY = null;
+let DAY = null, MK = false;
 function loadDay() {
   $('list').textContent = '';
   call('getDay', d => {
     DAY = d;
     $('date').value = d.date;
     $('date').max = d.today;
-    $('dayName').textContent = d.day;
+    $('dayName').textContent = d.day + (MK ? ' (تعويضية)' : '');
     $('who').textContent = PKG.t.name + (TEST ? ' | وضع التجربة' : '');
     $('testbar').hidden = !TEST;
     refreshDates();
     if (!$('study').options.length) ['الصباحية', 'المسائية'].forEach(x => { const o = h('option', '', 'الدراسة ' + x); o.value = x; $('study').appendChild(o); });
     renderList();
     renderCopyBar();
-  }, null, $('date').value);
+  }, null, $('date').value, MK);
 }
 function renderList() {
   $('list').textContent = '';
@@ -194,7 +224,7 @@ function renderList() {
   const items = DAY.lectures.filter(l => !st || l.study === st);
   const fin = items.filter(l => l.status === 'منتهية').length;
   $('sum').textContent = items.length ? 'المحاضرات: ' + items.length + ' | منتهية: ' + fin + ' | بانتظار التسجيل: ' + items.filter(l => !l.status).length
-    : 'لا توجد محاضرات يوم ' + DAY.day + ' (' + st + ')';
+    : (MK ? 'لا توجد محاضرات مسندة إليك' : 'لا توجد محاضرات يوم ' + DAY.day + ' (' + st + ')');
   items.forEach(l => {
     const b = h('button', 'card ' + statusCls(l));
     const r1 = h('div', 'r1');
@@ -204,6 +234,8 @@ function renderList() {
       h('div', 'line', l.study + ' | ' + l.stage + ' | شعبة ' + l.section),
       h('div', 'line', 'المكان: ' + (l.room || '-')),
       h('div', 'line', 'التدريسي: ' + (l.teacherNames || '-')),
+      ...(MK ? [h('div', 'line', 'يوم المحاضرة الأصلي: ' + l.day)] : []),
+      ...(l.mk ? [h('div', 'line by', 'محاضرة تعويضية')] : []),
       ...(l.by ? [h('div', 'line by', (l.conflict ? 'سُجلت بواسطة: ' : l.status === 'منتهية' ? 'أُرسلت بواسطة: ' : 'حفظها: ') + l.by)] : []));
     b.onclick = () => openLecture(l);
     $('list').appendChild(b);
@@ -296,7 +328,7 @@ function openDone(l, date, d, marks, by) {
   show('vDone');
   const ds = h('div', 'sbar warn'); ds.id = 'doneSync'; ds.dataset.uid = (findSess(date, l.id) || {}).uid || '';
   v.append(h('div', 'sbar info', countsLine(counts(d.students, marks), d.students.length)), ds,
-    sharePanel(shareText(l, date, d.day, d.students, marks, by), l, () => { show('vHome'); loadDay(); }, 'vDone'));
+    sharePanel(shareText(l, date, d.day + (d.mk ? ' (تعويضية)' : ''), d.students, marks, by), l, () => { show('vHome'); loadDay(); }, 'vDone'));
 }
 function openLecture(l) {
   const date = DAY.date;
@@ -307,7 +339,7 @@ function openLecture(l) {
   back.onclick = () => { show('vHome'); loadDay(); };
   v.appendChild(back);
   call('getLecture', d => {
-    const info = buildInfo(l, date, d.day);
+    const info = buildInfo(l, date, d.day + (d.mk ? ' (تعويضية)' : ''));
     v.appendChild(info);
     const sbar = h('div', 'sbar');
     const setBar = (kind, text) => { sbar.className = 'sbar ' + kind; sbar.textContent = text; };
@@ -383,14 +415,14 @@ function openLecture(l) {
         openDone(l, date, d, m, PKG.t.name);
         renderSync();
         setTimeout(() => syncNow(false), 300);
-      }, () => { draft.disabled = fin.disabled = false; }, date, l.id, payload, finish);
+      }, () => { draft.disabled = fin.disabled = false; }, date, l.id, payload, finish, MK);
     };
     draft.onclick = () => doSave(false);
     fin.onclick = () => doSave(true);
     if (d.locked) act.hidden = true;
-    if (d.status === 'منتهية') v.appendChild(sharePanel(shareText(l, date, d.day, d.students, marksObj(), d.by || d.savedBy || ''), l, goBack, 'vLec'));
+    if (d.status === 'منتهية') v.appendChild(sharePanel(shareText(l, date, d.day + (d.mk ? ' (تعويضية)' : ''), d.students, marksObj(), d.by || d.savedBy || ''), l, goBack, 'vLec'));
     v.appendChild(act);
-  }, null, date, l.id);
+  }, null, date, l.id, MK);
 }
 
 // ---------- تقرير الفصل ----------
@@ -441,59 +473,207 @@ function copyText(text) {
   if (!ok && navigator.clipboard) { navigator.clipboard.writeText(text).then(() => notify('تم النسخ', 'ok'), () => notify('تعذر النسخ', 'warn')); return true; }
   return ok;
 }
+
+// ---------- جدول تقرير الفصل ----------
+const CELL = { p: ['✓', 'cp'], a: ['غ', 'ca'], l: ['ت', 'cl'], e: ['ج', 'ce'], '-': ['—', 'cn'] };
+const LEGEND = '✓ حاضر | غ غائب | ت متأخر | ج مجاز | — لم يكن منتسباً بعد';
+const dmy = d => d.slice(8) + '/' + d.slice(5, 7);
+const colLabel = c => dmy(c.date) + (c.mk ? ' تع' : '');
+const TOT_HEAD = ['غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'نسبة الغياب', 'المستوى'];
+const totVals = s => [s.n, s.late, s.exc, s.h, s.pct === null ? '-' : (100 - s.pct) + '%', lvOf(s.h) || '-'];
+const lvCls = hh => hh >= 12 ? 'r4' : hh >= 10 ? 'r3' : hh >= 8 ? 'r2' : hh >= 6 ? 'r1' : '';
+const safeName = t => String(t).replace(/[^\u0600-\u06FFA-Za-z0-9 ._-]+/g, '_').replace(/\s+/g, '_').slice(0, 80);
+
 function renderReport(out, r, title) {
-  out.appendChild(h('div', 'note', 'المحاضرات المسجلة: ' + r.lectures + ' (منتهية: ' + r.finished + ') | مجموع الساعات: ' + r.totalHours));
-  out.appendChild(h('div', 'note', 'الساعات المحتسبة: الغائب كل ساعات المحاضرة، والمتأخر ساعة، والمجاز لا تُحتسب. نسبة الغياب = الساعات المحتسبة ÷ مجموع الساعات. المستوى: 6 ساعات تنبيه، 8 إنذار أول، 10 إنذار ثاني، 12 راسب في المادة. التقرير للاطلاع فقط.'));
+  r.cols = r.cols || []; 
+  out.appendChild(h('div', 'note', 'المحاضرات المنتهية: ' + r.lectures + ' | مجموع الساعات: ' + r.totalHours + ' (يظهر في الجدول المنتهي منها فقط)'));
+  out.appendChild(h('div', 'note', LEGEND + '. الغائب كل ساعات المحاضرة، والمتأخر ساعة، والمجاز لا تُحتسب. المستوى: 6 تنبيه، 8 إنذار أول، 10 إنذار ثاني، 12 راسب في المادة. التقرير للاطلاع فقط.'));
   out.appendChild(h('div', 'note', 'بلا أي ساعة غياب: ' + r.rows.filter(s => s.h === 0).length + ' طالب | ساعاتهم 2 فأقل: ' + r.rows.filter(s => s.h <= 2).length + ' طالب'));
   const fl = h('select');
   FILTERS.forEach(o => { const op = h('option', '', o[1]); op.value = o[0]; fl.appendChild(op); });
-  const ex = h('button', 'ok', 'تصدير Excel');
-  const pdf = h('button', 'sec', 'طباعة / حفظ PDF');
   const bar = h('div', 'bar');
-  bar.append(fl, ex, pdf);
+  const bCopy = h('button', 'sec', 'نسخ'), bX = h('button', 'sec', 'Excel'), bP = h('button', 'sec', 'PDF'), bS = h('button', 'sec', 'مشاركة');
+  bar.append(fl);
   out.appendChild(bar);
-  const box = h('div');
-  out.appendChild(box);
+  const bar2 = h('div', 'bar');
+  bar2.append(bX, bP, bS, bCopy);
+  out.appendChild(bar2);
+  const wrap = h('div', 'mwrap');
+  out.appendChild(wrap);
+  const top = h('button', 'sec', 'رجوع للأعلى ↑'); top.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+  out.appendChild(top);
   let shown = [];
   const draw = () => {
-    box.textContent = '';
+    wrap.textContent = '';
     shown = r.rows.filter(s => inFilter(fl.value, s.h));
-    const t = h('table');
+    const t = h('table', 'mt');
     const head = h('tr');
-    ['#', 'الاسم', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'نسبة الغياب', 'المستوى'].forEach(x => head.appendChild(h('th', '', x)));
+    head.appendChild(h('th', 'sn', 'اسم الطالب'));
+    r.cols.forEach(c => { const th = h('th', 'dc' + (c.mk ? ' mk' : ''), colLabel(c)); th.onclick = () => notify(c.date + (c.mk ? ' (تعويضية)' : '') + (c.by ? ' | سجّلها: ' + c.by : ''), 'ok'); head.appendChild(th); });
+    TOT_HEAD.forEach(x => head.appendChild(h('th', 'tt', x)));
     t.appendChild(head);
-    shown.forEach((s, i) => {
-      const lv = lvOf(s.h);
-      const tr = h('tr', s.h >= 12 ? 'lv4' : s.h >= 10 ? 'lv3' : s.h >= 8 ? 'lv2' : s.h >= 6 ? 'lv1' : (s.pct !== null && s.pct < 75 ? 'low' : ''));
-      tr.append(h('td', '', String(i + 1)), h('td', 'n', s.name), h('td', '', String(s.n)), h('td', '', String(s.late)),
-        h('td', '', String(s.exc)), h('td', '', String(s.h)), h('td', '', s.pct === null ? '-' : (100 - s.pct) + '%'), h('td', '', lv || '-'));
+    shown.forEach(s => {
+      const tr = h('tr', lvCls(s.h));
+      tr.appendChild(h('td', 'sn', s.name));
+      s.cells.forEach(c => { const k = CELL[c] || CELL.p; tr.appendChild(h('td', k[1], k[0])); });
+      totVals(s).forEach((v, i) => tr.appendChild(h('td', 'tt' + (i === 5 ? ' lvc' : ''), String(v))));
       t.appendChild(tr);
     });
-    box.appendChild(t);
-    if (!shown.length) box.appendChild(h('div', 'note', 'لا يوجد طلاب بهذا الشرط'));
+    wrap.appendChild(t);
+    if (!shown.length) wrap.appendChild(h('div', 'note', 'لا يوجد طلاب بهذا الشرط'));
+    if (!r.cols.length) wrap.appendChild(h('div', 'note', 'لا توجد محاضرات منتهية بعد، وتظهر أعمدة المحاضرات تلقائياً عند إنهاء كل محاضرة'));
   };
-  const reportTitle = () => (title || 'تقرير الفصل') + (fl.value !== 'all' ? ' | ' + fl.options[fl.selectedIndex].text : '');
-  const exportRows = () => shown.map((s, i) => [i + 1, s.name, s.n, s.late, s.exc, s.h,
-    s.pct === null ? '-' : (100 - s.pct) + '%', lvOf(s.h) || '-', '', '']);
-  const headers = ['#', 'اسم الطالب', 'غياب', 'تأخر', 'مجاز', 'ساعات الغياب', 'نسبة الغياب', 'المستوى', 'ملاحظات 1', 'ملاحظات 2'];
-  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const tableHtml = () => '<table><thead><tr>' + headers.map(x => '<th>' + esc(x) + '</th>').join('') + '</tr></thead><tbody>' +
-    exportRows().map(row => '<tr>' + row.map((v, i) => '<td' + (i === 1 ? ' class="name"' : '') + '>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
-  ex.onclick = () => {
-    const html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"><style>body{font-family:Tahoma,Arial;direction:rtl}h2,p{text-align:center}table{border-collapse:collapse;width:100%}th,td{border:1px solid #718096;padding:7px;text-align:center}th{background:#dbe9f8;font-weight:bold}.name{text-align:right}tbody tr:nth-child(even){background:#f3f6fa}</style></head><body dir="rtl"><h2>' + esc(reportTitle()) + '</h2><p>المحاضرات المسجلة: ' + r.lectures + ' | المنتهية: ' + r.finished + ' | مجموع الساعات: ' + r.totalHours + '</p>' + tableHtml() + '</body></html>';
-    const blob = new Blob(['\ufeff', html], {type:'application/vnd.ms-excel;charset=utf-8'});
-    const url = URL.createObjectURL(blob); const a = h('a'); a.href = url; a.download = 'تقرير_الفصل.xls'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1500);
+  const flText = () => fl.value !== 'all' ? ' | ' + fl.options[fl.selectedIndex].text : '';
+  bCopy.onclick = () => {
+    const lines = [(title || 'تقرير الفصل') + flText(), LEGEND,
+      ['اسم الطالب'].concat(r.cols.map(colLabel), TOT_HEAD).join('\t')]
+      .concat(shown.map(s => [s.name].concat(s.cells.map(c => (CELL[c] || CELL.p)[0]), totVals(s)).join('\t')));
+    if (copyText(lines.join('\n'))) { notify('تم نسخ التقرير (' + shown.length + ' طالب)', 'ok'); if (window.onReportCopied) window.onReportCopied(); }
   };
-  pdf.onclick = () => {
-    const w = window.open('', '_blank');
-    if (!w) { notify('اسمح بفتح النافذة المنبثقة لحفظ التقرير PDF', 'warn'); return; }
-    w.document.open();
-    w.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>' + esc(reportTitle()) + '</title><style>@page{size:A4 landscape;margin:10mm}body{font-family:Tahoma,Arial;color:#17212b}h2,p{text-align:center}table{border-collapse:collapse;width:100%;font-size:11px}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #667085;padding:6px;text-align:center}th{background:#dbe9f8!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}.name{text-align:right}tbody tr:nth-child(even){background:#f3f6fa!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}</style></head><body><h2>' + esc(reportTitle()) + '</h2><p>المحاضرات المسجلة: ' + r.lectures + ' | المنتهية: ' + r.finished + ' | مجموع الساعات: ' + r.totalHours + '</p>' + tableHtml() + '<script>window.onload=()=>setTimeout(()=>window.print(),300);<\/script></body></html>');
-    w.document.close();
+  const fname = () => safeName('تقرير_الغياب_' + (title || '')) + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
+  const mkBlob = () => reportXlsx(r, shown, (title || 'تقرير الفصل') + flText());
+  bX.onclick = () => { try { saveBlob(mkBlob(), fname()); notify('تم إنشاء ملف Excel', 'ok'); if (window.onReportCopied) window.onReportCopied(); } catch (e) { notify('تعذر إنشاء الملف: ' + e.message, 'bad'); } };
+  bS.onclick = async () => {
+    try {
+      const b = mkBlob(), f = new File([b], fname(), { type: XLSX_MIME });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: fname() });
+      else { saveBlob(b, fname()); notify('المشاركة غير متاحة في هذا المتصفح، تم تنزيل الملف', 'warn'); }
+      if (window.onReportCopied) window.onReportCopied();
+    } catch (e) { if (e && e.name !== 'AbortError') notify('تعذرت المشاركة: ' + e.message, 'bad'); }
   };
+  bP.onclick = () => { printReport(r, shown, (title || 'تقرير الفصل') + flText()); if (window.onReportCopied) window.onReportCopied(); };
   fl.onchange = draw;
   draw();
 }
+
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+function printReport(r, shown, title) {
+  let pa = $('printArea');
+  if (!pa) { pa = h('div'); pa.id = 'printArea'; document.body.appendChild(pa); }
+  pa.textContent = '';
+  pa.appendChild(h('h3', '', title));
+  pa.appendChild(h('div', 'pn', LEGEND + ' | المحاضرات المنتهية: ' + r.lectures + ' | مجموع الساعات: ' + r.totalHours));
+  const t = h('table', 'mt');
+  const th = h('thead'), hr = h('tr');
+  hr.appendChild(h('th', '', '#'));
+  hr.appendChild(h('th', 'sn', 'اسم الطالب'));
+  r.cols.forEach(c => hr.appendChild(h('th', 'dc', colLabel(c))));
+  hr.append(h('th', 'sp', ''), h('th', 'sp', ''));
+  TOT_HEAD.forEach(x => hr.appendChild(h('th', '', x)));
+  th.appendChild(hr); t.appendChild(th);
+  const tb = h('tbody');
+  shown.forEach((s, i) => {
+    const tr = h('tr', lvCls(s.h));
+    tr.append(h('td', '', String(i + 1)), h('td', 'sn', s.name));
+    s.cells.forEach(c => { const k = CELL[c] || CELL.p; tr.appendChild(h('td', k[1], k[0])); });
+    tr.append(h('td', 'sp', ''), h('td', 'sp', ''));
+    totVals(s).forEach(v => tr.appendChild(h('td', '', String(v))));
+    tb.appendChild(tr);
+  });
+  t.appendChild(tb); pa.appendChild(t);
+  setTimeout(() => { try { window.print(); } catch (e) { notify('تعذر فتح الطباعة هنا، استخدم زر Excel', 'warn'); } }, 150);
+}
+
+// ---------- ملف Excel (.xlsx) بدون مكتبات خارجية ----------
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function crc32(u8) {
+  let t = crc32.t;
+  if (!t) { t = crc32.t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } }
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files, mime) {
+  const enc = new TextEncoder(), parts = [], cd = [];
+  let off = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = enc.encode(f.data), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(lh.buffer), name, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(14, 0x21, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+    ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+    cd.push(new Uint8Array(ch.buffer), name);
+    off += 30 + name.length + data.length;
+  });
+  const size = cd.reduce((a, x) => a + x.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, size, true); e.setUint32(16, off, true);
+  return new Blob(parts.concat(cd, [new Uint8Array(e.buffer)]), { type: mime });
+}
+const xe = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+const colRef = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+// أنماط الخلايا: 0 عادي، 2.. تعبئة بإطار، 12 عنوان، 13 اسم، 14 إطار فقط، 15 غامق بلا إطار
+const FILLS = ['none', 'gray125', 'FFDBE9F8', 'FFCCEFD9', 'FFF8C9C4', 'FFFDE3B3', 'FFCDDCF7', 'FFFFF4C2', 'FFFFD9A8', 'FFFFB3A8', 'FFF08A84', 'FFE5E5E5'];
+const STY = { p: 3, a: 4, l: 5, e: 6, '-': 11 };
+function stylesXml() {
+  const fills = FILLS.map((f, i) => i < 2 ? '<fill><patternFill patternType="' + f + '"/></fill>' : '<fill><patternFill patternType="solid"><fgColor rgb="' + f + '"/><bgColor indexed="64"/></patternFill></fill>').join('');
+  const b = '<border><left style="thin"><color rgb="FFB0B8C4"/></left><right style="thin"><color rgb="FFB0B8C4"/></right><top style="thin"><color rgb="FFB0B8C4"/></top><bottom style="thin"><color rgb="FFB0B8C4"/></bottom><diagonal/></border>';
+  const ctr = '<alignment horizontal="center" vertical="center" wrapText="1"/>';
+  let xfs = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>';
+  for (let i = 1; i <= 11; i++) xfs += '<xf numFmtId="0" fontId="0" fillId="' + i + '" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1">' + ctr + '</xf>';
+  xfs += '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' + ctr + '</xf>';
+  xfs += '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>';
+  xfs += '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' + ctr + '</xf>';
+  xfs += '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts>' +
+    '<fills count="' + FILLS.length + '">' + fills + '</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' + b + '</borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="16">' + xfs + '</cellXfs></styleSheet>';
+}
+function reportXlsx(r, shown, title) {
+  const lvStyle = hh => hh >= 12 ? 10 : hh >= 10 ? 9 : hh >= 8 ? 8 : hh >= 6 ? 7 : 14;
+  const rows = [];
+  rows.push([{ v: title, s: 15 }]);
+  rows.push([{ v: LEGEND + ' | المحاضرات المنتهية: ' + r.lectures + ' | مجموع الساعات: ' + r.totalHours, s: 0 }]);
+  const head = [{ v: 'اسم الطالب', s: 12 }].concat(r.cols.map(c => ({ v: colLabel(c), s: 12 })), [{ v: '', s: 12 }, { v: '', s: 12 }], TOT_HEAD.map(x => ({ v: x, s: 12 })));
+  rows.push(head);
+  shown.forEach(s => {
+    const tv = totVals(s);
+    rows.push([{ v: s.name, s: 13 }].concat(
+      s.cells.map(c => ({ v: (CELL[c] || CELL.p)[0], s: STY[c] || 3 })),
+      [{ v: '', s: 14 }, { v: '', s: 14 }],
+      tv.map((v, i) => ({ v: v, s: i === 5 ? lvStyle(s.h) : 14 }))));
+  });
+  const nCols = head.length;
+  const widths = [30].concat(r.cols.map(() => 7), [6, 6], [7, 7, 7, 11, 11, 15]);
+  let sd = '';
+  rows.forEach((row, ri) => {
+    sd += '<row r="' + (ri + 1) + '">';
+    row.forEach((c, ci) => {
+      const ref = colRef(ci) + (ri + 1);
+      if (typeof c.v === 'number') sd += '<c r="' + ref + '" s="' + c.s + '"><v>' + c.v + '</v></c>';
+      else if (c.v === '') sd += '<c r="' + ref + '" s="' + c.s + '"/>';
+      else sd += '<c r="' + ref + '" s="' + c.s + '" t="inlineStr"><is><t xml:space="preserve">' + xe(c.v) + '</t></is></c>';
+    });
+    sd += '</row>';
+  });
+  const sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane xSplit="1" ySplit="3" topLeftCell="B4" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="18"/><cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>' +
+    '<sheetData>' + sd + '</sheetData><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>' +
+    '<pageSetup orientation="landscape" paperSize="9" fitToHeight="0"/></worksheet>';
+  const files = [
+    { name: '[Content_Types].xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>' },
+    { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="تقرير الغياب" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>' },
+    { name: 'xl/styles.xml', data: stylesXml() },
+    { name: 'xl/worksheets/sheet1.xml', data: sheet }
+  ];
+  return zipStore(files, XLSX_MIME);
+}
+
 window.addEventListener('scroll', () => {
   const inRep = !$('vRep').hidden || !$('vLecRep').hidden;
   $('toTop').hidden = !(inRep && (window.scrollY || document.documentElement.scrollTop) > 400);
@@ -526,6 +706,7 @@ DATE_FIELDS.forEach(f => {
 });
 refreshDates();
 $('date').onchange = loadDay;
+$('mkChk').onchange = () => { MK = $('mkChk').checked; loadDay(); };
 $('study').onchange = renderList;
 $('toReport').onclick = openReport;
 $('repBack').onclick = () => show('vHome');
@@ -533,7 +714,7 @@ $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '1.6';
+const VERSION = '1.7';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
@@ -606,8 +787,15 @@ const dayName = d => DAYS[new Date(d + 'T12:00:00Z').getUTCDay()];
 const absHours = (st, hrs) => st === 'غائب' ? hrs : st === 'متأخر' ? Math.min(LATE_HOURS, hrs) : 0;
 const LECS = () => PKG.lec.map(r => ({ id: String(r[0]), day: r[1], time: r[2], stage: r[3], section: r[4], course: r[5],
   type: r[6], teacherNames: r[7], room: r[8], hours: Number(r[9]) || 2, study: r[10] }));
-const STUS = () => PKG.stu.map(r => ({ id: String(r[0]), name: r[1], stage: r[2], section: r[3], study: r[4] }));
+const STUS = () => PKG.stu.map(r => ({ id: String(r[0]), name: r[1], stage: r[2], section: r[3], study: r[4], join: r[5] || '' }));
 const sameCls = (s, l) => s.stage === l.stage && s.section === l.section && s.study === l.study;
+const inCls = (s, l, date) => sameCls(s, l) && (!s.join || !date || s.join <= date);
+const minMk = () => new Date(Date.now() - 14 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Baghdad' });
+const mkCheck = (date, lec, mk) => {
+  if (dayName(date) === lec.day) return;
+  if (!mk) throw new Error('التاريخ لا يطابق يوم المحاضرة. إن كانت تعويضية فاختر "محاضرة تعويضية"');
+  if (date > todayStr() || (!TEST && date < minMk())) throw new Error('المحاضرة التعويضية تُسجَّل خلال آخر 14 يوماً فقط');
+};
 const gkey = l => [l.stage, l.section, l.course, l.type, l.study].join('|');
 const findSess = (date, id) => SESS.find(s => s.date === date && s.lec === id);
 const uuid = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
@@ -616,49 +804,50 @@ const expired = (date, lec) => !TEST && Date.now() > Date.parse(date + 'T' + (le
 const countOf = (m, st) => Object.keys(m).filter(k => m[k] === st).length;
 
 // ================= واجهة العمل المحلية (بديل الخادم) =================
-const remoteOf = (date, id) => { const r = (PKG.ses || []).find(x => x[1] === date && String(x[2]) === id && x[4] === FINAL); return r ? { key: r[0], by: r[5] || '' } : null; };
+const remoteOf = (date, id) => { const r = (PKG.ses || []).find(x => x[1] === date && String(x[2]) === id && x[4] === FINAL); return r ? { key: r[0], by: r[5] || '', mk: !!r[6] } : null; };
 const remoteMarks = key => { const m = {}; (PKG.abs || []).forEach(a => { if (a[0] === key) m[String(a[1])] = a[2]; }); return m; };
 const API = {
-  getDay(date) {
+  getDay(date, mk) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) date = todayStr();
     const dn = dayName(date);
-    const lectures = LECS().filter(l => l.day === dn)
+    const lectures = LECS().filter(l => mk || l.day === dn)
       .sort((a, b) => a.time.localeCompare(b.time) || a.section.localeCompare(b.section, 'ar'))
       .map(l => { const s = findSess(date, l.id), rem = remoteOf(date, l.id);
-        if (!s && rem) return Object.assign(l, { status: FINAL, absentCount: countOf(remoteMarks(rem.key), 'غائب'), synced: true, conflict: false, remote: true, by: rem.by || 'تدريسي آخر' });
-        return Object.assign(l, { status: s ? s.status : '', absentCount: s ? countOf(s.marks, 'غائب') : 0, synced: !!(s && s.synced), conflict: !!(s && s.conflict),
+        if (!s && rem) return Object.assign(l, { status: FINAL, absentCount: countOf(remoteMarks(rem.key), 'غائب'), synced: true, conflict: false, remote: true, by: rem.by || 'تدريسي آخر', mk: rem.mk });
+        return Object.assign(l, { status: s ? s.status : '', absentCount: s ? countOf(s.marks, 'غائب') : 0, synced: !!(s && s.synced), conflict: !!(s && s.conflict), mk: !!(s && s.mk),
           by: s && s.conflict ? (rem ? rem.by : '') : s && s.synced ? PKG.t.name : '' }); });
-    return { date: date, today: todayStr(), day: dn, committee: false, lectures: lectures };
+    return { date: date, today: todayStr(), day: dn, committee: false, lectures: lectures, mkMode: !!mk };
   },
-  getLecture(date, id) {
+  getLecture(date, id, mk) {
     const lec = LECS().find(l => l.id === id);
     if (!lec) throw new Error('المحاضرة غير موجودة في ملف البيانات');
+    mkCheck(date, lec, mk);
     const s = findSess(date, id), rem = remoteOf(date, id);
-    if (!s && rem) return { lecture: lec, day: dayName(date), students: STUS().filter(x => sameCls(x, lec)).map(x => ({ id: x.id, name: x.name })),
+    if (!s && rem) return { lecture: lec, mk: dayName(date) !== lec.day, day: dayName(date), students: STUS().filter(x => inCls(x, lec, date)).map(x => ({ id: x.id, name: x.name })),
       marks: remoteMarks(rem.key), status: FINAL, synced: true, conflict: false, remote: true, by: rem.by || 'تدريسي آخر', locked: true,
       lockMsg: 'سُجلت هذه المحاضرة بواسطة ' + (rem.by || 'تدريسي آخر') + ' وأُرسلت إلى اللجنة ✔ (للعرض فقط).' };
     const final = !!(s && s.status === FINAL);
-    return { lecture: lec, day: dayName(date), students: STUS().filter(x => sameCls(x, lec)).map(x => ({ id: x.id, name: x.name })),
+    return { lecture: lec, mk: dayName(date) !== lec.day, day: dayName(date), students: STUS().filter(x => inCls(x, lec, date)).map(x => ({ id: x.id, name: x.name })),
       marks: s ? Object.assign({}, s.marks) : {}, status: s ? s.status : '', synced: !!(s && s.synced), conflict: !!(s && s.conflict), by: s && s.synced && !s.conflict ? PKG.t.name : '',
       locked: final || expired(date, lec),
       lockMsg: final ? (s.conflict ? 'هذه المحاضرة سُجلت مسبقاً' + (rem && rem.by ? ' بواسطة ' + rem.by : ' من تدريسي آخر أو من اللجنة') + '، ولم تُعتمد بياناتك. راجع اللجنة.' : s.synced ? 'المحاضرة منتهية وأُرسلت إلى اللجنة ✔، والتعديل للجنة المركزية فقط.'
         : 'المحاضرة منتهية ومحفوظة على جهازك، وستُرسل إلى اللجنة عند توفر الإنترنت. التعديل للجنة المركزية فقط.')
         : 'انتهت مدة التعديل (' + EDIT_HOURS + ' ساعة بعد المحاضرة)، والتعديل للجنة المركزية فقط.' };
   },
-  save(date, id, payload, finish) {
+  save(date, id, payload, finish, mk) {
     const lec = LECS().find(l => l.id === id);
     if (!lec) throw new Error('المحاضرة غير موجودة');
-    if (dayName(date) !== lec.day) throw new Error('التاريخ لا يطابق يوم المحاضرة');
+    mkCheck(date, lec, mk);
     if (date > todayStr()) throw new Error('لا يمكن التسجيل لتاريخ قادم');
     if (expired(date, lec)) throw new Error('انتهت مدة التعديل (' + EDIT_HOURS + ' ساعة بعد المحاضرة)، راجع اللجنة المركزية');
     let s = findSess(date, id);
     if (s && s.status === FINAL) throw new Error('المحاضرة منتهية، التعديل للجنة المركزية فقط');
     const valid = {};
-    STUS().filter(x => sameCls(x, lec)).forEach(x => valid[x.id] = 1);
+    STUS().filter(x => inCls(x, lec, date)).forEach(x => valid[x.id] = 1);
     const m = {};
     (payload || []).forEach(p => { if (valid[p.id] && ['غائب', 'متأخر', 'مجاز'].indexOf(p.st) >= 0) m[p.id] = p.st; });
     if (!s) { s = { uid: uuid(), date: date, lec: id }; SESS.push(s); }
-    s.marks = m; s.status = finish ? FINAL : DRAFT; s.savedAt = new Date().toISOString(); s.synced = false; delete s.err;
+    s.marks = m; s.status = finish ? FINAL : DRAFT; s.savedAt = new Date().toISOString(); s.synced = false; s.mk = dayName(date) !== lec.day; delete s.err;
     saveSess();
     return { count: countOf(m, 'غائب'), late: countOf(m, 'متأخر'), excused: countOf(m, 'مجاز'), status: s.status };
   },
@@ -673,31 +862,38 @@ const API = {
     const hoursOf = {}, ids = {};
     lecs.forEach(l => { ids[l.id] = 1; hoursOf[l.id] = l.hours; });
     const sess = {};
-    (PKG.ses || []).forEach(r => { if (ids[String(r[2])]) sess[r[1] + '|' + r[2]] = { key: r[0], date: r[1], lec: String(r[2]), hours: Number(r[3]) || 0, status: r[4] }; });
+    (PKG.ses || []).forEach(r => { if (ids[String(r[2])]) sess[r[1] + '|' + r[2]] = { key: r[0], date: r[1], lec: String(r[2]), hours: Number(r[3]) || 0, status: r[4], by: r[5] || '', mk: !!r[6] }; });
     const absByKey = {};
     (PKG.abs || []).forEach(r => { (absByKey[r[0]] = absByKey[r[0]] || []).push([String(r[1]), r[2]]); });
     SESS.forEach(s => {
       if (!ids[s.lec] || s.conflict) return;
       const k = s.date + '|' + s.lec, b = sess[k];
       if (b && b.status === FINAL && b.key !== s.uid) return; // سجّلتها اللجنة أو تدريسي آخر
-      sess[k] = { key: s.uid, date: s.date, lec: s.lec, hours: hoursOf[s.lec], status: s.status, marks: s.marks };
+      sess[k] = { key: s.uid, date: s.date, lec: s.lec, hours: hoursOf[s.lec], status: s.status, marks: s.marks, by: PKG.t.name, mk: !!s.mk };
     });
-    const list = Object.keys(sess).map(k => sess[k]).filter(x => (!from || x.date >= from) && (!to || x.date <= to));
-    const total = list.reduce((a, x) => a + x.hours, 0);
-    const per = {};
-    const add = (id, st, hrs) => {
-      const p = per[id] = per[id] || { n: 0, late: 0, exc: 0, h: 0 };
-      if (st === 'غائب') p.n++; else if (st === 'متأخر') p.late++; else if (st === 'مجاز') p.exc++;
-      p.h += absHours(st, hrs);
-    };
-    list.forEach(x => {
-      if (x.marks) Object.keys(x.marks).forEach(id => add(id, x.marks[id], x.hours));
-      else (absByKey[x.key] || []).forEach(a => add(a[0], a[1], x.hours));
+    // المحاضرات المنتهية فقط تظهر في الجدول
+    const list = Object.keys(sess).map(k => sess[k]).filter(x => x.status === FINAL && (!from || x.date >= from) && (!to || x.date <= to))
+      .sort((a, b) => a.date.localeCompare(b.date) || a.lec.localeCompare(b.lec));
+    const cols = list.map(x => ({ date: x.date, mk: x.mk, by: x.by }));
+    const stMap = list.map(x => { const m = {}; if (x.marks) Object.keys(x.marks).forEach(id => m[id] = x.marks[id]); else (absByKey[x.key] || []).forEach(a => m[a[0]] = a[1]); return m; });
+    const code = { 'غائب': 'a', 'متأخر': 'l', 'مجاز': 'e' };
+    const rows = STUS().filter(s => sameCls(s, lecs[0])).map(s => {
+      const p = { n: 0, late: 0, exc: 0, h: 0 };
+      let tot = 0;
+      const cells = list.map((x, i) => {
+        if (s.join && s.join > x.date) return '-';
+        tot += x.hours;
+        const v = stMap[i][s.id];
+        if (!v) return 'p';
+        if (v === 'غائب') p.n++; else if (v === 'متأخر') p.late++; else if (v === 'مجاز') p.exc++;
+        p.h += absHours(v, x.hours);
+        return code[v] || 'a';
+      });
+      return { id: s.id, name: s.name, cells: cells, n: p.n, late: p.late, exc: p.exc, h: p.h, pct: tot ? Math.round((tot - p.h) / tot * 100) : null };
     });
-    const rows = STUS().filter(x => sameCls(x, lecs[0])).map(x => { const p = per[x.id] || { n: 0, late: 0, exc: 0, h: 0 };
-      return { id: x.id, name: x.name, n: p.n, late: p.late, exc: p.exc, h: p.h, pct: total ? Math.round((total - p.h) / total * 100) : null }; });
-    return { lectures: list.length, finished: list.filter(x => x.status === FINAL).length, totalHours: total, rows: rows };
+    return { lectures: list.length, finished: list.length, totalHours: list.reduce((a, x) => a + x.hours, 0), cols: cols, rows: rows };
   }
+
 };
 
 // ================= الإرسال إلى اللجنة =================
@@ -711,7 +907,7 @@ async function syncNow(manual) {
   syncing = true; renderSync();
   try {
     const res = await fetch(PKG.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token: PKG.t.token, sessions: list.map(s => ({ uid: s.uid, date: s.date, lec: s.lec, savedAt: s.savedAt,
+      body: JSON.stringify({ token: PKG.t.token, sessions: list.map(s => ({ uid: s.uid, date: s.date, lec: s.lec, savedAt: s.savedAt, mk: s.mk ? 1 : 0,
         marks: Object.keys(s.marks).map(id => ({ id: id, st: s.marks[id] })) })) }) });
     const j = await res.json();
     if (!j.ok) throw new Error(j.error || 'فشل الإرسال');
@@ -743,7 +939,15 @@ function renderSync() {
   bar.appendChild(h('div', '', (navigator.onLine ? '🟢 متصل' : '🔴 غير متصل') + ' | بانتظار الإرسال: ' + list.length +
     (syncing ? ' | جارٍ الإرسال...' : '') + (lastSync ? ' | آخر إرسال: ' + lastSync : '')));
   if (PKG && PKG.pulledAt) bar.appendChild(h('div', 'note', 'آخر تحديث لما سجّله الزملاء: ' + PKG.pulledAt));
-  SESS.filter(s => s.err).slice(-3).forEach(s => bar.appendChild(h('div', 'er', 'محاضرة ' + s.date + ': ' + s.err)));
+  SESS.filter(s => s.err).slice(-3).forEach(s => {
+    const d = h('div', 'er', 'محاضرة ' + s.date + ': ' + s.err + ' ');
+    const x = h('button', 'sec hide', 'إخفاء');
+    x.onclick = () => {
+      if (!confirm(s.conflict ? 'سيُحذف ما سجّلته أنت من هذه المحاضرة من هاتفك (المحاضرة المعتمدة عند اللجنة تبقى كما هي). متابعة؟' : 'هذه المحاضرة لم تُقبل. سيُحذف ما سجّلته عنها من هاتفك نهائياً. متابعة؟')) return;
+      SESS = SESS.filter(z => z !== s); saveSess(); renderSync(); if (DAY && !$('vHome').hidden) loadDay();
+    };
+    d.appendChild(x); bar.appendChild(d);
+  });
   const row = h('div', 'bar');
   const go = h('button', '', 'إرسال الآن'); go.onclick = () => syncNow(true); go.disabled = syncing;
   const st = h('button', 'sec', 'ملف البيانات'); st.onclick = openSetup;
@@ -770,10 +974,12 @@ async function pullNow(manual) {
   pulling = true;
   try {
     const res = await fetch(PKG.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'pull', token: PKG.t.token }) });
+      body: JSON.stringify({ action: 'pull', token: PKG.t.token, ver: PKG.ver || '' }) });
     const j = await res.json();
     if (!j.ok) throw new Error(j.error || 'فشل التحديث');
     PKG.ses = j.ses || []; PKG.abs = j.abs || []; PKG.pulledAt = j.at || '';
+    if (j.lec && j.stu) { PKG.lec = j.lec; PKG.stu = j.stu; }
+    if (j.ver) PKG.ver = j.ver;
     savePkg(PKG);
     lastPullMs = Date.now();
     if (manual) notify('تم تحديث ما سجّله الزملاء ✔', 'ok');
@@ -835,7 +1041,7 @@ function importPackage(text) {
 }
 $('wipeBtn').onclick = () => {
   if (!confirm('سيُمسح كل ما سجلته من محاضرات على هذا الجهاز (ملف البيانات يبقى). هل أنت متأكد؟')) return;
-  SESS = []; saveSess(); notify('تم مسح المحاضرات المحفوظة على هذا الجهاز', 'ok'); loadDay();
+  SESS = []; saveSess(); $('tpanel').hidden = true; notify('تم مسح المحاضرات المحفوظة على هذا الجهاز', 'ok'); loadDay(); renderSync();
 };
 function openSetup() {
   show('vSetup');
@@ -875,16 +1081,23 @@ $('pkgRefresh').onclick = async () => {
 // ================= التشغيل =================
 // 5 ضغطات على سطر الإصدار تبدّل وضع التجربة (يعطّل قيد الـ24 ساعة محلياً)
 let taps = [];
+function toggleTest() {
+  TEST = !TEST;
+  lsSet('test', TEST);
+  notify(TEST ? 'تم تفعيل وضع التجربة: قيد الـ24 ساعة معطّل' : 'تم إيقاف وضع التجربة', TEST ? 'warn' : 'ok');
+  $('tpanel').hidden = true;
+  if (PKG) { show('vHome'); loadDay(); }
+}
 $('ver').onclick = () => {
   const now = Date.now();
   taps = taps.filter(t => now - t < 4000).concat(now);
   if (taps.length < 5) return;
   taps = [];
-  TEST = !TEST;
-  lsSet('test', TEST);
-  notify(TEST ? 'تم تفعيل وضع التجربة: قيد الـ24 ساعة معطّل' : 'تم إيقاف وضع التجربة', TEST ? 'warn' : 'ok');
-  if (PKG) { show('vHome'); loadDay(); }
+  toggleTest();
 };
+$('testbar').onclick = () => { $('tpanel').hidden = !$('tpanel').hidden; };
+$('tClose').onclick = () => { $('tpanel').hidden = true; };
+$('offBtn').onclick = toggleTest;
 async function showStorage() {
   let persisted = '';
   try { if (navigator.storage && navigator.storage.persisted) persisted = (await navigator.storage.persisted()) ? ' | حماية من الحذف: مفعّلة' : ' | حماية من الحذف: غير مفعّلة'; } catch (e) {}
@@ -895,7 +1108,8 @@ window.addEventListener('online', () => { renderSync(); syncNow(false); });
 window.addEventListener('offline', renderSync);
 setInterval(() => syncNow(false), 60000);
 loadStore().then(() => {
-  const start = () => { if (PKG) { loadDay(); renderSync(); syncNow(false); } else openSetup(); showStorage(); };
+  const start = () => { const n0 = SESS.length; SESS = SESS.filter(s => !(s.conflict && Date.now() - Date.parse(s.savedAt || '') > 7 * 864e5)); if (SESS.length !== n0) saveSess();
+    if (PKG) { loadDay(); renderSync(); syncNow(false); } else openSetup(); showStorage(); };
   if (/#c=/.test(location.hash)) {
     notify('جارٍ تفعيل ملفك...', 'warn');
     activate(location.hash)
