@@ -109,6 +109,7 @@
   #printArea .mt th,#printArea .mt td{border:1px solid #888;padding:2px 3px;position:static;background-clip:padding-box}
   #printArea .mt th{background:#dbe9f8}
   #printArea .mt .sn{min-width:0;white-space:nowrap}
+  #printArea .mt th,#printArea .mt td{height:5.4mm;line-height:1.1;padding-top:0;padding-bottom:0}
   #printArea thead{display:table-header-group}#printArea tr{page-break-inside:avoid}
  }
 .tbadge{position:fixed;bottom:14px;right:12px;width:34px;height:34px;border-radius:50%;padding:0;font-size:16px;opacity:.7;z-index:40}
@@ -144,6 +145,11 @@
   <div class="note"><b>الطريقة الأسهل:</b> الصق هنا الكود (أو الرابط) الذي أرسلته لك اللجنة وأنت متصل بالإنترنت:</div>
   <input id="codeIn" placeholder="الكود أو الرابط" style="width:100%;margin-bottom:8px">
   <div class="bar"><button id="codeGo">تفعيل بالكود</button><button class="sec" id="pkgRefresh" hidden>تحديث ملفي من الخادم</button></div>
+  <div class="box" id="mailBox" hidden>
+   <div class="note" id="mailNote"></div>
+   <input id="mailCode" inputmode="numeric" maxlength="6" placeholder="رمز التحقق (6 أرقام)" style="width:100%;margin-bottom:8px">
+   <div class="bar"><button id="mailGo">تأكيد الرمز</button><button class="sec" id="mailResend">إرسال رمز جديد</button></div>
+  </div>
   <div class="note">أو استورد ملفاً:</div>
   <input type="file" id="pkgFile" accept=".json,.txt,application/json,text/plain" style="width:100%;margin-bottom:8px">
   <textarea class="pk" id="pkgText" placeholder="أو الصق محتوى الملف هنا"></textarea>
@@ -164,6 +170,7 @@
  <button id="testbar" class="tbadge" hidden title="وضع التجربة">🧪</button>
  <div id="tpanel" hidden><b>وضع التجربة مفعّل</b><button id="offBtn" class="sec">إيقاف وضع التجربة</button><button id="wipeBtn" class="sec">مسح محاضرات التجربة</button><button id="tClose" class="sec">إغلاق</button></div>
  <div class="note" id="ver" style="text-align:center;margin-top:18px"></div>
+ <div class="note" style="text-align:center"><a href="#" id="testLink" style="color:var(--mut)">🧪 وضع التجربة</a></div>
 </main>
 
 <script>
@@ -193,10 +200,63 @@ function notify(text, kind) {
   if (kind !== 'bad') toastTimer = setTimeout(() => { t.hidden = true; }, 8000);
   window.scrollTo(0, 0);
 }
-function show(name) {
+// ---- التنقل وزر الرجوع في الهاتف ----
+// المبدأ: سجل واحد (navEntry) يُضاف عند مغادرة الشاشة الرئيسية. زر الهاتف يعود خطوة، ومن الرئيسية يظهر مربع (إلغاء / خروج).
+let CUR = 'vHome', navEntry = false, ignorePop = 0, FROM_LEC = 'vLec';
+function pushNav() { try { history.pushState({ nav: 1 }, '', location.href); navEntry = true; } catch (e) { navEntry = false; } }
+function show(name, viaPop) {
   ['vHome', 'vLec', 'vLecRep', 'vDone', 'vRep', 'vSetup'].forEach(v => $(v).hidden = (v !== name));
+  if (name === 'vLecRep') FROM_LEC = CUR === 'vDone' ? 'vDone' : 'vLec';
+  CUR = name;
+  if (name !== 'vLec') LEC_DIRTY = () => false;
+  if (!viaPop) {
+    if (name !== 'vHome' && !(name === 'vSetup' && !PKG) && !navEntry) pushNav();
+    else if (name === 'vHome' && navEntry) { navEntry = false; ignorePop++; setTimeout(() => { ignorePop = 0; }, 600); try { history.back(); } catch (e) { ignorePop = 0; } }
+  }
   window.scrollTo(0, 0);
 }
+// نافذة تأكيد بزرّين بنصّين نحددهما نحن
+function ask(msg, okText, cancelText, onOk, onCancel) {
+  const bg = h('div'); bg.style.cssText = 'position:fixed;inset:0;background:#0007;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px';
+  const bx = h('div', 'box'); bx.style.cssText += ';max-width:340px;width:100%;margin:0;text-align:center';
+  const row = h('div', 'bar');
+  const b1 = h('button', 'sec', cancelText), b2 = h('button', '', okText);
+  b1.onclick = () => { bg.remove(); if (onCancel) onCancel(); };
+  b2.onclick = () => { bg.remove(); onOk(); };
+  row.append(b1, b2);
+  bx.append(h('p', '', msg), row); bg.appendChild(bx); document.body.appendChild(bg);
+}
+let allowAppExit = false, LEC_DIRTY = () => false;
+function armGuard() { try { history.pushState({ guard: 1 }, '', location.href); } catch (e) {} }
+armGuard();
+window.addEventListener('popstate', () => {
+  if (ignorePop > 0) { ignorePop--; return; }
+  if (allowAppExit) return;
+  const atRoot = CUR === 'vHome' || (CUR === 'vSetup' && !PKG);
+  if (!atRoot) {
+    navEntry = false;
+    const target = CUR === 'vLecRep' ? FROM_LEC : 'vHome';
+    const go = () => { show(target, true); if (target !== 'vHome') pushNav(); else if (PKG) loadDay(); };
+    if (CUR === 'vLec' && LEC_DIRTY()) {
+      pushNav();
+      ask('لديك تأشيرات لم تُحفظ. إن رجعت الآن فستضيع.', 'رجوع بدون حفظ', 'بقاء', () => { navEntry = false; LEC_DIRTY = () => false; go(); });
+      return;
+    }
+    go();
+    return;
+  }
+  ask('هل تريد الخروج من منظومة الغيابات؟', 'خروج', 'إلغاء', () => {
+    allowAppExit = true;
+    try { history.back(); } catch (e) {}
+    setTimeout(() => {
+      if (document.visibilityState !== 'visible') return;
+      try { window.close(); } catch (e) {}
+      notify('اضغط زر الرجوع مرة أخرى لإغلاق التطبيق', 'warn');
+      setTimeout(() => { allowAppExit = false; if (document.visibilityState === 'visible') armGuard(); }, 5000);
+    }, 400);
+  }, armGuard);
+});
+const hm = iso => { const t = Date.parse(iso); return isNaN(t) ? '' : new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Baghdad' }); };
 const statusText = l => l.status === 'منتهية' ? 'منتهية - ' + l.absentCount + ' غائب - ' + (l.conflict ? 'لم تُعتمد (سُجلت مسبقاً)' : l.synced ? 'أُرسلت ✔' : 'بانتظار الإرسال')
   : l.status === 'مؤقتة' ? 'محفوظة مؤقتاً - ' + l.absentCount + ' غائب' : 'لم تسجل';
 const statusCls = l => l.status === 'منتهية' ? 'final' : l.status === 'مؤقتة' ? 'draft' : '';
@@ -212,6 +272,7 @@ function loadDay() {
     $('dayName').textContent = d.day + (MK ? ' (تعويضية)' : '');
     $('who').textContent = PKG.t.name + (TEST ? ' | وضع التجربة' : '');
     $('testbar').hidden = !TEST;
+    $('testLink').textContent = TEST ? '🧪 وضع التجربة: مُفعَّل (اضغط للإيقاف)' : '🧪 وضع التجربة';
     refreshDates();
     if (!$('study').options.length) ['الصباحية', 'المسائية'].forEach(x => { const o = h('option', '', 'الدراسة ' + x); o.value = x; $('study').appendChild(o); });
     renderList();
@@ -236,6 +297,7 @@ function renderList() {
       h('div', 'line', 'التدريسي: ' + (l.teacherNames || '-')),
       ...(MK ? [h('div', 'line', 'يوم المحاضرة الأصلي: ' + l.day)] : []),
       ...(l.mk ? [h('div', 'line by', 'محاضرة تعويضية')] : []),
+      ...(l.rec ? [h('div', 'line', 'وقت التسجيل: ' + l.rec)] : []),
       ...(l.by ? [h('div', 'line by', (l.conflict ? 'سُجلت بواسطة: ' : l.status === 'منتهية' ? 'أُرسلت بواسطة: ' : 'حفظها: ') + l.by)] : []));
     b.onclick = () => openLecture(l);
     $('list').appendChild(b);
@@ -269,6 +331,7 @@ function shareText(l, date, day, students, marks, sender) {
     'المرحلة: ' + l.stage + ' - الشعبة: ' + l.section,
     'المادة: ' + l.course + (l.type ? ' (' + l.type + ')' : ''),
     'الوقت: ' + l.time + ' - المكان: ' + (l.room || '-'),
+    (() => { const q = findSess(date, l.id); return q && q.startedAt && q.status === FINAL ? 'وقت التسجيل: من ' + hm(q.startedAt) + ' إلى ' + hm(q.savedAt) : null; })(),
     'التدريسي: ' + (l.teacherNames || '-'),
     sender ? 'أُرسلت بواسطة: ' + sender : null,
     countsLine(c, students.length, false),
@@ -336,7 +399,7 @@ function openLecture(l) {
   v.textContent = '';
   show('vLec');
   const back = h('button', 'sec', 'رجوع');
-  back.onclick = () => { show('vHome'); loadDay(); };
+  back.onclick = () => { if (LEC_DIRTY()) ask('لديك تأشيرات لم تُحفظ. إن رجعت الآن فستضيع.', 'رجوع بدون حفظ', 'بقاء', () => { LEC_DIRTY = () => false; show('vHome'); loadDay(); }); else { show('vHome'); loadDay(); } };
   v.appendChild(back);
   call('getLecture', d => {
     const info = buildInfo(l, date, d.day + (d.mk ? ' (تعويضية)' : ''));
@@ -350,6 +413,9 @@ function openLecture(l) {
     v.insertBefore(sbar, info);
 
     const state = {};
+    let t0 = '', dirty = false;
+    const touch = () => { dirty = true; if (!t0) t0 = new Date().toISOString(); };
+    LEC_DIRTY = () => dirty && !d.locked;
     d.students.forEach(s => state[s.id] = d.status ? (d.marks[s.id] || 'حاضر') : 'غائب');
     const search = h('input'); search.placeholder = 'بحث بالاسم'; search.style.width = '100%';
     const list = h('div');
@@ -365,7 +431,7 @@ function openLecture(l) {
       rows[id].className = 'st ' + KEY[st];
       rows[id].querySelectorAll('.sg').forEach(b => b.classList.toggle('on', b.textContent === st));
     };
-    const setAll = st => { d.students.forEach(s => { state[s.id] = st; paint(s.id); }); refresh(); };
+    const setAll = st => { touch(); d.students.forEach(s => { state[s.id] = st; paint(s.id); }); refresh(); };
     const tools = h('div', 'bar');
     const allBtn = h('button', 'sec', 'تحديد الكل');
     const noneBtn = h('button', 'sec', 'إلغاء التحديد');
@@ -382,7 +448,7 @@ function openLecture(l) {
         const b = h('button', 'sg ' + p[1], p[0]);
         b.type = 'button';
         b.disabled = d.locked;
-        b.onclick = () => { state[s.id] = p[0]; paint(s.id); refresh(); };
+        b.onclick = () => { touch(); state[s.id] = p[0]; paint(s.id); refresh(); };
         seg.appendChild(b);
       });
       row.append(h('div', 'nm', s.name), seg);
@@ -404,6 +470,7 @@ function openLecture(l) {
       const payload = Object.keys(m).map(id => ({ id: id, st: m[id] }));
       call('save', r => {
         draft.disabled = fin.disabled = false;
+        dirty = false;
         if (!finish) {
           setBar('warn', draftMsg);
           notify('تم الحفظ المؤقت. ' + countsLine(c, d.students.length), 'warn');
@@ -415,7 +482,7 @@ function openLecture(l) {
         openDone(l, date, d, m, PKG.t.name);
         renderSync();
         setTimeout(() => syncNow(false), 300);
-      }, () => { draft.disabled = fin.disabled = false; }, date, l.id, payload, finish, MK);
+      }, () => { draft.disabled = fin.disabled = false; }, date, l.id, payload, finish, MK, t0);
     };
     draft.onclick = () => doSave(false);
     fin.onclick = () => doSave(true);
@@ -442,12 +509,7 @@ function fillSections(sel, opts, g, current) {
   sectionsOf(opts, g).forEach(o => { const e = h('option', '', 'شعبة ' + o.section); e.value = o.key; sel.appendChild(e); });
   if (current) sel.value = current;
 }
-let reportBackArmed = false;
 function openReport() {
-  if ($('vRep').hidden) {
-    try { history.pushState({ ...(history.state || {}), attendanceReport: true }, '', location.href); reportBackArmed = true; }
-    catch (e) { reportBackArmed = false; }
-  }
   show('vRep');
   $('repOut').textContent = '';
   withOptions(opts => {
@@ -721,43 +783,12 @@ $('date').onchange = loadDay;
 $('mkChk').onchange = () => { MK = $('mkChk').checked; loadDay(); };
 $('study').onchange = renderList;
 $('toReport').onclick = openReport;
-$('repBack').onclick = () => {
-  if (reportBackArmed) history.back();
-  else { show('vHome'); if (PKG) loadDay(); }
-};
-let exitGuardArmed = false;
-let allowAppExit = false;
-function armExitGuard() {
-  try {
-    history.pushState({ ...(history.state || {}), attendanceExitGuard: true }, '', location.href);
-    exitGuardArmed = true;
-  } catch (e) { exitGuardArmed = false; }
-}
-// احتفظ بإدخال تاريخ داخل التطبيق لاعتراض زر الرجوع قبل مغادرة الشاشة الرئيسية.
-armExitGuard();
-window.addEventListener('popstate', () => {
-  if (!$('vRep').hidden) {
-    reportBackArmed = false;
-    show('vHome');
-    if (PKG) loadDay();
-    armExitGuard();
-    return;
-  }
-  if (allowAppExit) return;
-  const leave = window.confirm('هل أنت متأكد من رغبتك في الخروج من منظومة الغيابات؟');
-  if (leave) {
-    allowAppExit = true;
-    // اسمح للمتصفح بإكمال الرجوع بعد تأكيد المستخدم.
-    history.back();
-  } else {
-    armExitGuard();
-  }
-});
+$('repBack').onclick = () => { show('vHome'); if (PKG) loadDay(); };
 $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '1.7';
+const VERSION = '1.8';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
@@ -789,7 +820,7 @@ const DB = {
   // استبدال كل المحاضرات بعملية واحدة (إما تنجح كلها أو لا شيء)
   replaceSess(list) { return DB.run('sess', 'readwrite', t => { const st = t.objectStore('sess'); st.clear(); list.forEach(x => st.put(x)); }); }
 };
-let PKG = null, SESS = [], lastCopy = '', lastSync = '', storageMode = 'localStorage (احتياطي)';
+let DEV = '', PKG = null, SESS = [], lastCopy = '', lastSync = '', storageMode = 'localStorage (احتياطي)';
 const failed = e => notify('تحذير: تعذر الحفظ في قاعدة البيانات المحلية. لا تُغلق التطبيق قبل إرسال المحاضرات.', 'warn');
 function saveSess() {
   lsSet('sess', SESS);
@@ -806,6 +837,8 @@ function saveLastSync(v) {
 // تحميل البيانات عند التشغيل، مع نقل بيانات الإصدار القديم (localStorage) إلى IndexedDB
 async function loadStore() {
   const ok = await DB.open();
+  DEV = lsGet('dev') || (ok ? await DB.getKV('dev') : '') || uuid();
+  lsSet('dev', DEV); if (ok) DB.setKV('dev', DEV).catch(() => {});
   const lsPkg = lsGet('pkg'), lsSess = lsGet('sess') || [];
   lastCopy = lsGet('lastCopy') || '';
   if (!ok) { PKG = lsPkg; SESS = lsSess; lastSync = lsGet('lastSync') || ''; return; }
@@ -857,7 +890,7 @@ const API = {
       .sort((a, b) => a.time.localeCompare(b.time) || a.section.localeCompare(b.section, 'ar'))
       .map(l => { const s = findSess(date, l.id), rem = remoteOf(date, l.id);
         if (!s && rem) return Object.assign(l, { status: FINAL, absentCount: countOf(remoteMarks(rem.key), 'غائب'), synced: true, conflict: false, remote: true, by: rem.by || 'تدريسي آخر', mk: rem.mk });
-        return Object.assign(l, { status: s ? s.status : '', absentCount: s ? countOf(s.marks, 'غائب') : 0, synced: !!(s && s.synced), conflict: !!(s && s.conflict), mk: !!(s && s.mk),
+        return Object.assign(l, { rec: s && s.startedAt && s.status === FINAL ? hm(s.startedAt) + ' - ' + hm(s.savedAt) : '', status: s ? s.status : '', absentCount: s ? countOf(s.marks, 'غائب') : 0, synced: !!(s && s.synced), conflict: !!(s && s.conflict), mk: !!(s && s.mk),
           by: s && s.conflict ? (rem ? rem.by : '') : s && s.synced ? PKG.t.name : '' }); });
     return { date: date, today: todayStr(), day: dn, committee: false, lectures: lectures, mkMode: !!mk };
   },
@@ -877,7 +910,7 @@ const API = {
         : 'المحاضرة منتهية ومحفوظة على جهازك، وستُرسل إلى اللجنة عند توفر الإنترنت. التعديل للجنة المركزية فقط.')
         : 'انتهت مدة التعديل (' + EDIT_HOURS + ' ساعة بعد المحاضرة)، والتعديل للجنة المركزية فقط.' };
   },
-  save(date, id, payload, finish, mk) {
+  save(date, id, payload, finish, mk, t0) {
     const lec = LECS().find(l => l.id === id);
     if (!lec) throw new Error('المحاضرة غير موجودة');
     mkCheck(date, lec, mk);
@@ -891,6 +924,7 @@ const API = {
     (payload || []).forEach(p => { if (valid[p.id] && ['غائب', 'متأخر', 'مجاز'].indexOf(p.st) >= 0) m[p.id] = p.st; });
     if (!s) { s = { uid: uuid(), date: date, lec: id }; SESS.push(s); }
     s.marks = m; s.status = finish ? FINAL : DRAFT; s.savedAt = new Date().toISOString(); s.synced = false; s.mk = dayName(date) !== lec.day; delete s.err;
+    if (!s.startedAt) s.startedAt = t0 || s.savedAt;
     saveSess();
     return { count: countOf(m, 'غائب'), late: countOf(m, 'متأخر'), excused: countOf(m, 'مجاز'), status: s.status };
   },
@@ -940,7 +974,7 @@ const API = {
 };
 
 // ================= الإرسال إلى اللجنة =================
-let syncing = false;
+let syncing = false, AUTH = '';
 const pending = () => SESS.filter(s => s.status === FINAL && !s.synced);
 async function syncNow(manual) {
   if (!PKG || syncing) return;
@@ -950,10 +984,11 @@ async function syncNow(manual) {
   syncing = true; renderSync();
   try {
     const res = await fetch(PKG.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token: PKG.t.token, sessions: list.map(s => ({ uid: s.uid, date: s.date, lec: s.lec, savedAt: s.savedAt, mk: s.mk ? 1 : 0,
+      body: JSON.stringify({ token: PKG.t.token, dev: DEV, sessions: list.map(s => ({ uid: s.uid, date: s.date, lec: s.lec, savedAt: s.savedAt, st: s.startedAt || '', mk: s.mk ? 1 : 0,
         marks: Object.keys(s.marks).map(id => ({ id: id, st: s.marks[id] })) })) }) });
     const j = await res.json();
-    if (!j.ok) throw new Error(j.error || 'فشل الإرسال');
+    if (!j.ok) { const er = new Error(j.error || 'فشل الإرسال'); er.server = true; throw er; }
+    AUTH = '';
     let ok = 0, bad = 0, clash = 0;
     list.forEach(s => { const r = j.results[s.uid];
       if (r === 'ok') { s.synced = true; delete s.err; ok++; }
@@ -966,7 +1001,8 @@ async function syncNow(manual) {
     if (ok) { lastSync = new Date().toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' }); saveLastSync(lastSync); }
     notify(bad || clash ? 'أُرسلت ' + ok + (clash ? ' | لم تُعتمد ' + clash + ' (سُجلت مسبقاً)' : '') + (bad ? ' | تعذر ' + bad : '') : 'تم إرسال ' + ok + ' محاضرة إلى اللجنة ✔', bad || clash ? 'warn' : 'ok');
   } catch (e) {
-    if (manual) notify('تعذر الإرسال الآن (لا يوجد اتصال أو الخدمة غير متاحة). سيُعاد تلقائياً لاحقاً.', 'warn');
+    if (e.server) { AUTH = e.message; if (manual) notify(e.message, 'bad'); }
+    else if (manual) notify('تعذر الإرسال الآن (لا يوجد اتصال أو الخدمة غير متاحة). سيُعاد تلقائياً لاحقاً.', 'warn');
   } finally {
     syncing = false; renderSync();
     if (DAY && !$('vHome').hidden) renderList();
@@ -982,6 +1018,7 @@ function renderSync() {
   bar.appendChild(h('div', '', (navigator.onLine ? '🟢 متصل' : '🔴 غير متصل') + ' | بانتظار الإرسال: ' + list.length +
     (syncing ? ' | جارٍ الإرسال...' : '') + (lastSync ? ' | آخر إرسال: ' + lastSync : '')));
   if (PKG && PKG.pulledAt) bar.appendChild(h('div', 'note', 'آخر تحديث لما سجّله الزملاء: ' + PKG.pulledAt));
+  if (AUTH) bar.appendChild(h('div', 'er', '⛔ ' + AUTH));
   SESS.filter(s => s.err).slice(-3).forEach(s => {
     const d = h('div', 'er', 'محاضرة ' + s.date + ': ' + s.err + ' ');
     const x = h('button', 'sec hide', 'إخفاء');
@@ -1017,9 +1054,10 @@ async function pullNow(manual) {
   pulling = true;
   try {
     const res = await fetch(PKG.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'pull', token: PKG.t.token, ver: PKG.ver || '' }) });
+      body: JSON.stringify({ action: 'pull', token: PKG.t.token, dev: DEV, ver: PKG.ver || '' }) });
     const j = await res.json();
-    if (!j.ok) throw new Error(j.error || 'فشل التحديث');
+    if (!j.ok) { const er = new Error(j.error || 'فشل التحديث'); er.server = true; throw er; }
+    AUTH = '';
     PKG.ses = j.ses || []; PKG.abs = j.abs || []; PKG.pulledAt = j.at || '';
     if (j.lec && j.stu) { PKG.lec = j.lec; PKG.stu = j.stu; }
     if (j.ver) PKG.ver = j.ver;
@@ -1029,7 +1067,8 @@ async function pullNow(manual) {
     renderSync();
     if (DAY && !$('vHome').hidden) loadDay();
   } catch (e) {
-    if (manual) notify('تعذر التحديث الآن، حاول عند توفر الاتصال', 'warn');
+    if (e.server) { AUTH = e.message; renderSync(); if (manual) notify(e.message, 'bad'); }
+    else if (manual) notify('تعذر التحديث الآن، حاول عند توفر الاتصال', 'warn');
   } finally { pulling = false; }
 }
 
@@ -1057,17 +1096,18 @@ function parseCode(s) {
   const m = s.match(/^([A-Za-z0-9_-]{15,})\.(k[A-Za-z0-9]{16,})$/);
   return m ? { id: m[1], token: m[2] } : null;
 }
-async function activate(code) {
+async function activate(code, mailCode) {
   const c = parseCode(code);
   if (!c) throw new Error('الكود غير صحيح، انسخه كاملاً كما وصلك');
   if (!navigator.onLine) throw new Error('تحتاج إلى إنترنت للتفعيل (مرة واحدة فقط)');
   let j;
   try {
     const res = await fetch('https://script.google.com/macros/s/' + c.id + '/exec', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'package', token: c.token }) });
+      body: JSON.stringify({ action: 'activate', token: c.token, dev: DEV, code: mailCode || '' }) });
     j = await res.json();
   } catch (e) { throw new Error('تعذر الاتصال بالخادم، حاول لاحقاً'); }
   if (!j.ok) throw new Error(j.error || 'تعذر التفعيل');
+  if (j.needCode) { const e = new Error('يلزم رمز البريد'); e.need = { mail: j.mail, code: code }; throw e; }
   importPackage(JSON.stringify(j.pkg));
 }
 
@@ -1109,8 +1149,26 @@ $('pkgGo').onclick = async () => {
 };
 $('pkgBack').onclick = () => show('vHome');
 const doneActivate = () => { notify('تم تفعيل ملفك ✔', 'ok'); show('vHome'); loadDay(); renderSync(); syncNow(false); };
+let PENDING = '';
+function showMail(need) {
+  PENDING = need.code;
+  show('vSetup');
+  $('mailBox').hidden = false;
+  $('mailNote').textContent = 'أُرسل رمز تحقق من 6 أرقام إلى بريدك الجامعي ' + need.mail + '. اكتبه هنا (صالح 15 دقيقة):';
+  $('mailCode').value = '';
+  notify('تحقق من بريدك الجامعي واكتب الرمز', 'warn');
+}
 $('codeGo').onclick = async () => {
-  try { await activate($('codeIn').value); $('codeIn').value = ''; doneActivate(); } catch (e) { notify(e.message, 'bad'); }
+  try { await activate($('codeIn').value); $('codeIn').value = ''; doneActivate(); }
+  catch (e) { if (e.need) showMail(e.need); else notify(e.message, 'bad'); }
+};
+$('mailGo').onclick = async () => {
+  try { await activate(PENDING, $('mailCode').value.trim()); $('mailBox').hidden = true; doneActivate(); }
+  catch (e) { notify(e.message, 'bad'); }
+};
+$('mailResend').onclick = async () => {
+  try { await activate(PENDING, ''); notify('أُرسل رمز جديد (إن مضت دقيقة على الأخير)', 'ok'); }
+  catch (e) { if (e.need) notify('تم إرسال/اعتماد الرمز الأخير، تفقد بريدك (الرمز الجديد يُرسل بعد مرور دقيقة)', 'warn'); else notify(e.message, 'bad'); }
 };
 $('pkgRefresh').onclick = async () => {
   try {
@@ -1118,7 +1176,7 @@ $('pkgRefresh').onclick = async () => {
     if (!m) throw new Error('رابط الخادم غير معروف، استخدم الكود');
     await activate(m[1] + '.' + PKG.t.token);
     notify('تم تحديث ملفك من الخادم ✔', 'ok'); show('vHome'); loadDay(); renderSync();
-  } catch (e) { notify(e.message, 'bad'); }
+  } catch (e) { if (e.need) showMail(e.need); else notify(e.message, 'bad'); }
 };
 
 // ================= التشغيل =================
@@ -1138,6 +1196,7 @@ $('ver').onclick = () => {
   taps = [];
   toggleTest();
 };
+$('testLink').onclick = ev => { ev.preventDefault(); if (TEST) toggleTest(); else ask('وضع التجربة يُعطّل قيد الـ24 ساعة ويُستخدم للاختبار فقط. لا تفعّله أثناء العمل الفعلي. هل تريد تفعيله؟', 'تفعيل', 'إلغاء', toggleTest); };
 $('testbar').onclick = () => { $('tpanel').hidden = !$('tpanel').hidden; };
 $('tClose').onclick = () => { $('tpanel').hidden = true; };
 $('offBtn').onclick = toggleTest;
@@ -1150,6 +1209,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 window.addEventListener('online', () => { renderSync(); syncNow(false); });
 window.addEventListener('offline', renderSync);
 setInterval(() => syncNow(false), 60000);
+let NEEDMAIL = null;
 loadStore().then(() => {
   const start = () => { const n0 = SESS.length; SESS = SESS.filter(s => !(s.conflict && Date.now() - Date.parse(s.savedAt || '') > 7 * 864e5)); if (SESS.length !== n0) saveSess();
     if (PKG) { loadDay(); renderSync(); syncNow(false); } else openSetup(); showStorage(); };
@@ -1157,8 +1217,8 @@ loadStore().then(() => {
     notify('جارٍ تفعيل ملفك...', 'warn');
     activate(location.hash)
       .then(() => { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} notify('تم تفعيل ملفك ✔', 'ok'); })
-      .catch(e => notify(e.message, 'bad'))
-      .finally(start);
+      .catch(e => { if (e.need) NEEDMAIL = e.need; else notify(e.message, 'bad'); })
+      .finally(() => { start(); if (NEEDMAIL) showMail(NEEDMAIL); });
   } else start();
 });
 
