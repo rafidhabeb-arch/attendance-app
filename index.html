@@ -442,7 +442,12 @@ function fillSections(sel, opts, g, current) {
   sectionsOf(opts, g).forEach(o => { const e = h('option', '', 'شعبة ' + o.section); e.value = o.key; sel.appendChild(e); });
   if (current) sel.value = current;
 }
+let reportBackArmed = false;
 function openReport() {
+  if ($('vRep').hidden) {
+    try { history.pushState({ ...(history.state || {}), attendanceReport: true }, '', location.href); reportBackArmed = true; }
+    catch (e) { reportBackArmed = false; }
+  }
   show('vRep');
   $('repOut').textContent = '';
   withOptions(opts => {
@@ -614,7 +619,7 @@ function zipStore(files, mime) {
 const xe = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 const colRef = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 // أنماط الخلايا: 0 عادي، 2.. تعبئة بإطار، 12 عنوان، 13 اسم، 14 إطار فقط، 15 غامق بلا إطار
-const FILLS = ['none', 'gray125', 'FFDBE9F8', 'FFCCEFD9', 'FFF8C9C4', 'FFFDE3B3', 'FFCDDCF7', 'FFFFF4C2', 'FFFFD9A8', 'FFFFB3A8', 'FFF08A84', 'FFE5E5E5'];
+const FILLS = ['none', 'gray125', 'FFDBE9F8', 'FFCCEFD9', 'FFF8C9C4', 'FFFDE3B3', 'FFCDDCF7', 'FFFFF4C2', 'FFFFD9A8', 'FFFFB3A8', 'FFF08A84', 'FFE5E5E5', 'FFEAF2F9', 'FFFFFFFF'];
 const STY = { p: 3, a: 4, l: 5, e: 6, '-': 11 };
 function stylesXml() {
   const fills = FILLS.map((f, i) => i < 2 ? '<fill><patternFill patternType="' + f + '"/></fill>' : '<fill><patternFill patternType="solid"><fgColor rgb="' + f + '"/><bgColor indexed="64"/></patternFill></fill>').join('');
@@ -626,24 +631,28 @@ function stylesXml() {
   xfs += '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>';
   xfs += '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1">' + ctr + '</xf>';
   xfs += '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>';
+  xfs += '<xf numFmtId="0" fontId="0" fillId="12" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>';
+  xfs += '<xf numFmtId="0" fontId="0" fillId="13" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>';
+  xfs += '<xf numFmtId="0" fontId="0" fillId="12" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1">' + ctr + '</xf>';
+  xfs += '<xf numFmtId="0" fontId="0" fillId="13" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1">' + ctr + '</xf>';
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
     '<fonts count="2"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><name val="Arial"/></font></fonts>' +
     '<fills count="' + FILLS.length + '">' + fills + '</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' + b + '</borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="16">' + xfs + '</cellXfs></styleSheet>';
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="20">' + xfs + '</cellXfs></styleSheet>';
 }
 function reportXlsx(r, shown, title) {
-  const lvStyle = hh => hh >= 12 ? 10 : hh >= 10 ? 9 : hh >= 8 ? 8 : hh >= 6 ? 7 : 14;
+  const lvStyle = (hh, stripe) => hh >= 12 ? 10 : hh >= 10 ? 9 : hh >= 8 ? 8 : hh >= 6 ? 7 : (stripe ? 19 : 18);
   const rows = [];
   rows.push([{ v: title, s: 15 }]);
   rows.push([{ v: LEGEND + ' | المحاضرات المنتهية: ' + r.lectures + ' | مجموع الساعات: ' + r.totalHours, s: 0 }]);
   const head = [{ v: 'اسم الطالب', s: 12 }].concat(r.cols.map(c => ({ v: colLabel(c), s: 12 })), [{ v: '', s: 12 }, { v: '', s: 12 }], TOT_HEAD.map(x => ({ v: x, s: 12 })));
   rows.push(head);
-  shown.forEach(s => {
-    const tv = totVals(s);
-    rows.push([{ v: s.name, s: 13 }].concat(
+  shown.forEach((s, i) => {
+    const tv = totVals(s), stripe = i % 2 === 1;
+    rows.push([{ v: s.name, s: stripe ? 17 : 16 }].concat(
       s.cells.map(c => ({ v: (CELL[c] || CELL.p)[0], s: STY[c] || 3 })),
       [{ v: '', s: 14 }, { v: '', s: 14 }],
-      tv.map((v, i) => ({ v: v, s: i === 5 ? lvStyle(s.h) : 14 }))));
+      tv.map((v, j) => ({ v: v, s: j === 5 ? lvStyle(s.h, stripe) : (stripe ? 19 : 18) }))));
   });
   const nCols = head.length;
   const widths = [30].concat(r.cols.map(() => 7), [6, 6], [7, 7, 7, 11, 11, 15]);
@@ -709,7 +718,17 @@ $('date').onchange = loadDay;
 $('mkChk').onchange = () => { MK = $('mkChk').checked; loadDay(); };
 $('study').onchange = renderList;
 $('toReport').onclick = openReport;
-$('repBack').onclick = () => show('vHome');
+$('repBack').onclick = () => {
+  if (reportBackArmed) history.back();
+  else { show('vHome'); if (PKG) loadDay(); }
+};
+window.addEventListener('popstate', () => {
+  if (!$('vRep').hidden) {
+    reportBackArmed = false;
+    show('vHome');
+    if (PKG) loadDay();
+  }
+});
 $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
