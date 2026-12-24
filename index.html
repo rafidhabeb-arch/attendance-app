@@ -115,8 +115,15 @@
 .tbadge{position:fixed;bottom:14px;right:12px;width:34px;height:34px;border-radius:50%;padding:0;font-size:16px;opacity:.7;z-index:40}
  #tpanel{position:fixed;bottom:56px;right:12px;z-index:41;background:#fff8e1;border:1px solid #e0c060;border-radius:10px;padding:8px;font-size:12px;display:flex;flex-direction:column;gap:6px;width:190px}
  #tpanel[hidden]{display:none}
+ #scanner{position:fixed;inset:0;background:#000;z-index:90;display:flex;flex-direction:column;color:#fff}
+ #scanner video{flex:1;min-height:0;width:100%;object-fit:cover}
+ #scanner .sb{padding:12px;text-align:center;font-weight:bold;font-size:17px;min-height:70px}
+ #scanner .sb.ok{background:#1e7d46}#scanner .sb.warn{background:#b86e00}#scanner .sb.bad{background:#b3261e}#scanner .sb.info{background:#1f4e78}
+ #scanner .row{display:flex;gap:8px;padding:10px;background:#111}#scanner .row button{flex:1}
+ #scanner .frame{position:absolute;left:15%;right:15%;top:18%;aspect-ratio:1;border:3px solid #fff8;border-radius:16px;pointer-events:none}
  #tpanel button{padding:6px;font-size:12px}
 </style>
+<script src="jsqr.js"></script>
 </head>
 <body>
 <div id="toast" hidden></div>
@@ -154,6 +161,7 @@
   <input type="file" id="pkgFile" accept=".json,.txt,application/json,text/plain" style="width:100%;margin-bottom:8px">
   <textarea class="pk" id="pkgText" placeholder="أو الصق محتوى الملف هنا"></textarea>
   <div class="bar"><button id="pkgGo">استيراد</button><button class="sec" id="pkgBack" hidden>رجوع</button></div>
+  <div class="bar"><button class="sec" id="logoutBtn" hidden style="color:#b3261e;border-color:#b3261e">تسجيل الخروج / تبديل الحساب</button></div>
   <div class="note">للتثبيت على الشاشة الرئيسية: قائمة المتصفح ← "إضافة إلى الشاشة الرئيسية" أو "تثبيت التطبيق".</div>
  </section>
 
@@ -226,11 +234,12 @@ function ask(msg, okText, cancelText, onOk, onCancel) {
   row.append(b1, b2);
   bx.append(h('p', '', msg), row); bg.appendChild(bx); document.body.appendChild(bg);
 }
-let allowAppExit = false, LEC_DIRTY = () => false;
+let allowAppExit = false, LEC_DIRTY = () => false, SCAN_CLOSE = null;
 function armGuard() { try { history.pushState({ guard: 1 }, '', location.href); } catch (e) {} }
 armGuard();
 window.addEventListener('popstate', () => {
   if (ignorePop > 0) { ignorePop--; return; }
+  if (SCAN_CLOSE) { SCAN_CLOSE(true); return; }
   if (allowAppExit) return;
   const atRoot = CUR === 'vHome' || (CUR === 'vSetup' && !PKG);
   if (!atRoot) {
@@ -302,6 +311,86 @@ function renderList() {
     b.onclick = () => openLecture(l);
     $('list').appendChild(b);
   });
+}
+
+// ---------- مسح QR لتسجيل الحضور ----------
+// محتوى البطاقة: ABS:رقم_الطالب (ويُقبل رقم الطالب وحده). يعمل بدون إنترنت.
+function beep(ok) {
+  try {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    const c = beep.c || (beep.c = new A()), o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = ok ? 880 : 300; g.gain.value = 0.15; o.connect(g); g.connect(c.destination);
+    o.start(); o.stop(c.currentTime + (ok ? 0.12 : 0.3));
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate(ok ? 60 : [80, 60, 80]); } catch (e) {}
+}
+function parseQr(v, idMap) {
+  v = String(v || '').trim();
+  if (/^ABS:/i.test(v)) v = v.slice(4).trim();
+  return { id: v, st: idMap[v.toLowerCase()] || null };
+}
+function openScanner(d, state, paint, refresh, touch) {
+  if (d.locked) { notify('المحاضرة مقفلة ولا يمكن التعديل', 'warn'); return; }
+  const idMap = {}; d.students.forEach(s => idMap[s.id.toLowerCase()] = s);
+  const bg = h('div'); bg.id = 'scanner';
+  const vid = h('video'); vid.setAttribute('playsinline', ''); vid.muted = true; vid.autoplay = true;
+  const sb = h('div', 'sb info', 'وجّه الكاميرا إلى بطاقة الطالب');
+  const cnt = h('div', 'sb info'); cnt.style.cssText = 'min-height:0;font-size:14px;padding:6px';
+  const row = h('div', 'row'); const done = h('button', '', 'إنهاء المسح'); row.appendChild(done);
+  const fr = h('div', 'frame');
+  bg.append(vid, fr, sb, cnt, row); document.body.appendChild(bg);
+  let stream = null, stop = false, last = '', lastT = 0, scanned = 0, timer = null;
+  const say2 = (kind, text) => { sb.className = 'sb ' + kind; sb.textContent = text; };
+  const upd = () => { const c = counts(d.students, state); cnt.textContent = 'تم مسح ' + scanned + ' | الحاضرون: ' + c['حاضر'] + ' من ' + d.students.length; };
+  const handle = val => {
+    const now = Date.now();
+    if (val === last && now - lastT < 2500) return;
+    last = val; lastT = now;
+    const r = parseQr(val, idMap);
+    if (!r.st) {
+      if (/^ABS:/i.test(String(val))) { say2('bad', '✖ هذا الطالب ليس في هذه الشعبة (' + r.id + ')'); beep(false); }
+      return;
+    }
+    if (state[r.st.id] === 'حاضر') { say2('warn', '⚠ سُجل حاضراً مسبقاً: ' + r.st.name); beep(false); return; }
+    touch(); state[r.st.id] = 'حاضر'; paint(r.st.id); refresh(); scanned++;
+    say2('ok', '✔ ' + r.st.name); beep(true); upd();
+  };
+  const close = viaPop => {
+    if (stop) return; stop = true; clearTimeout(timer);
+    try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    bg.remove(); SCAN_CLOSE = null;
+    if (!viaPop) { ignorePop++; setTimeout(() => { ignorePop = 0; }, 600); try { history.back(); } catch (e) { ignorePop = 0; } }
+  };
+  SCAN_CLOSE = close;
+  try { history.pushState({ scan: 1 }, '', location.href); } catch (e) {}
+  done.onclick = () => close(false);
+  upd();
+  const det = ('BarcodeDetector' in window) ? (() => { try { return new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { return null; } })() : null;
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  const tick = async () => {
+    if (stop) return;
+    try {
+      if (vid.readyState >= 2 && vid.videoWidth) {
+        let val = null;
+        if (det) { const f = await det.detect(vid); if (f.length) val = f[0].rawValue; }
+        if (!val && window.jsQR) {
+          const w = Math.min(640, vid.videoWidth), k = w / vid.videoWidth;
+          cv.width = w; cv.height = Math.round(vid.videoHeight * k);
+          cx.drawImage(vid, 0, 0, cv.width, cv.height);
+          const im = cx.getImageData(0, 0, cv.width, cv.height);
+          const q = jsQR(im.data, im.width, im.height, { inversionAttempts: 'attemptBoth' });
+          if (q) val = q.data;
+        }
+        if (val) handle(val);
+      }
+    } catch (e) {}
+    timer = setTimeout(tick, 160);
+  };
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say2('bad', 'هذا المتصفح لا يدعم الكاميرا. افتح التطبيق من Chrome أو Safari'); return; }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+    .then(s => { if (stop) { s.getTracks().forEach(t => t.stop()); return; } stream = s; vid.srcObject = s; return vid.play(); })
+    .then(() => tick())
+    .catch(e => say2('bad', 'تعذر تشغيل الكاميرا: اسمح للتطبيق باستخدام الكاميرا من إعدادات المتصفح'));
 }
 
 // ---------- حالات الطلاب ----------
@@ -437,7 +526,9 @@ function openLecture(l) {
     const noneBtn = h('button', 'sec', 'إلغاء التحديد');
     allBtn.onclick = () => setAll('حاضر');
     noneBtn.onclick = () => setAll('غائب');
-    tools.append(allBtn, noneBtn);
+    const qrBtn = h('button', 'sec', '📷 مسح QR');
+    qrBtn.onclick = () => openScanner(d, state, paint, refresh, touch);
+    tools.append(allBtn, noneBtn, qrBtn);
     if (!d.locked) v.appendChild(tools);
     v.append(search, list);
     d.students.forEach(s => {
@@ -788,7 +879,7 @@ $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '1.8';
+const VERSION = '1.9';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
@@ -1130,6 +1221,7 @@ function openSetup() {
   show('vSetup');
   $('pkgBack').hidden = !PKG;
   $('pkgRefresh').hidden = !PKG;
+  $('logoutBtn').hidden = !PKG;
   $('pkgInfo').textContent = '';
   if (PKG) {
     $('pkgInfo').append(h('div', '', 'التدريسي: ' + PKG.t.name), h('div', 'note', 'تاريخ إنشاء الملف: ' + PKG.made +
@@ -1148,6 +1240,19 @@ $('pkgGo').onclick = async () => {
   } catch (e) { notify(e.message, 'bad'); }
 };
 $('pkgBack').onclick = () => show('vHome');
+function doLogout() {
+  PKG = null; SESS = []; AUTH = '';
+  savePkg(null); saveSess(); lastSync = ''; saveLastSync('');
+  DAY = null; $('mailBox').hidden = true;
+  notify('تم تسجيل الخروج. فعّل حسابك بالرابط أو الكود', 'ok');
+  $('who').textContent = '';
+  openSetup(); renderSync();
+}
+$('logoutBtn').onclick = () => {
+  const n = pending().length;
+  if (n) ask('على هذا الهاتف ' + n + ' محاضرة لم تُرسل إلى اللجنة بعد. الخروج الآن سيحذفها نهائياً. هل ترسلها أولاً؟', 'خروج وحذفها', 'إرسال أولاً', doLogout, () => { show('vHome'); loadDay(); syncNow(true); });
+  else ask('تسجيل الخروج من حساب ' + PKG.t.name + '؟ تُمسح بيانات هذا الحساب من الهاتف ويمكنك تفعيل حساب آخر. (لا يتأثر حسابك عند اللجنة).', 'تسجيل الخروج', 'إلغاء', doLogout);
+};
 const doneActivate = () => { notify('تم تفعيل ملفك ✔', 'ok'); show('vHome'); loadDay(); renderSync(); syncNow(false); };
 let PENDING = '';
 function showMail(need) {
