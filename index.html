@@ -111,6 +111,9 @@
   #printArea .mt .sn{min-width:0;white-space:nowrap}
   #printArea .mt th,#printArea .mt td{height:5.4mm;line-height:1.1;padding-top:0;padding-bottom:0}
   #printArea thead{display:table-header-group}#printArea tr{page-break-inside:avoid}
+  #printArea.gp{page:grp}@page grp{size:A4 portrait;margin:10mm}
+  #printArea.gp table.mt{font-size:12px}#printArea.gp .mt th,#printArea.gp .mt td{height:7mm;text-align:center}#printArea.gp .mt .sn{text-align:right}
+  .gsig{display:flex;gap:30px;flex-wrap:wrap;margin-top:14px;font-size:12px}.gsig .ln{margin-top:22px}
  }
 .tbadge{position:fixed;bottom:14px;right:12px;width:34px;height:34px;border-radius:50%;padding:0;font-size:16px;opacity:.7;z-index:40}
  #tpanel{position:fixed;bottom:56px;right:12px;z-index:41;background:#fff8e1;border:1px solid #e0c060;border-radius:10px;padding:8px;font-size:12px;display:flex;flex-direction:column;gap:6px;width:190px}
@@ -134,7 +137,7 @@
  <section id="vHome">
   <div class="bar"><input type="date" id="date"><div class="day" id="dayName"></div></div>
   <label class="mkl"><input type="checkbox" id="mkChk"> محاضرة تعويضية (في غير يومها)</label>
-  <div class="bar"><select id="study"></select><button class="sec" id="toReport">تقرير الفصل</button></div>
+  <div class="bar"><select id="study"></select><button class="sec" id="toReport">تقرير الفصل</button><button class="sec" id="toGr" hidden>الدرجات</button></div>
   <div id="syncbar" class="sbar ok"></div>
   <div id="copybar" class="sbar warn" hidden></div>
   <div id="sum" class="note"></div>
@@ -144,6 +147,7 @@
  <section id="vLec" hidden></section>
  <section id="vLecRep" hidden></section>
  <section id="vDone" hidden></section>
+ <section id="vGr" hidden></section>
 
  <section id="vSetup" hidden>
   <h3>ملف البيانات</h3>
@@ -152,6 +156,11 @@
   <div class="note"><b>الطريقة الأسهل:</b> الصق هنا الكود (أو الرابط) الذي أرسلته لك اللجنة وأنت متصل بالإنترنت:</div>
   <input id="codeIn" placeholder="الكود أو الرابط" style="width:100%;margin-bottom:8px">
   <div class="bar"><button id="codeGo">تفعيل بالكود</button><button class="sec" id="pkgRefresh" hidden>تحديث ملفي من الخادم</button></div>
+  <div class="box" id="gBox" hidden>
+   <div class="note" id="gNote"></div>
+   <div id="gBtn" style="display:flex;justify-content:center;margin:8px 0"></div>
+   <div class="bar"><button class="sec" id="gCancel">إلغاء</button></div>
+  </div>
   <div class="box" id="mailBox" hidden>
    <div class="note" id="mailNote"></div>
    <input id="mailCode" inputmode="numeric" maxlength="6" placeholder="رمز التحقق (6 أرقام)" style="width:100%;margin-bottom:8px">
@@ -213,7 +222,7 @@ function notify(text, kind) {
 let CUR = 'vHome', navEntry = false, ignorePop = 0, FROM_LEC = 'vLec';
 function pushNav() { try { history.pushState({ nav: 1 }, '', location.href); navEntry = true; } catch (e) { navEntry = false; } }
 function show(name, viaPop) {
-  ['vHome', 'vLec', 'vLecRep', 'vDone', 'vRep', 'vSetup'].forEach(v => $(v).hidden = (v !== name));
+  ['vHome', 'vLec', 'vLecRep', 'vDone', 'vRep', 'vSetup', 'vGr'].forEach(v => $(v).hidden = (v !== name));
   if (name === 'vLecRep') FROM_LEC = CUR === 'vDone' ? 'vDone' : 'vLec';
   CUR = name;
   if (name !== 'vLec') LEC_DIRTY = () => false;
@@ -243,6 +252,7 @@ window.addEventListener('popstate', () => {
   if (allowAppExit) return;
   const atRoot = CUR === 'vHome' || (CUR === 'vSetup' && !PKG);
   if (!atRoot) {
+    if (CUR === 'vGr' && GS.level > 0) { pushNav(); GR_UP(); return; }
     navEntry = false;
     const target = CUR === 'vLecRep' ? FROM_LEC : 'vHome';
     const go = () => { show(target, true); if (target !== 'vHome') pushNav(); else if (PKG) loadDay(); };
@@ -879,7 +889,7 @@ $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '1.9';
+const VERSION = '2.1';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
@@ -931,6 +941,7 @@ async function loadStore() {
   DEV = lsGet('dev') || (ok ? await DB.getKV('dev') : '') || uuid();
   lsSet('dev', DEV); if (ok) DB.setKV('dev', DEV).catch(() => {});
   const lsPkg = lsGet('pkg'), lsSess = lsGet('sess') || [];
+  GOPS = (ok ? await DB.getKV('gops') : null) || lsGet('gops') || []; GRERR = lsGet('grerr') || [];
   lastCopy = lsGet('lastCopy') || '';
   if (!ok) { PKG = lsPkg; SESS = lsSess; lastSync = lsGet('lastSync') || ''; return; }
   storageMode = 'IndexedDB';
@@ -1069,6 +1080,7 @@ let syncing = false, AUTH = '';
 const pending = () => SESS.filter(s => s.status === FINAL && !s.synced);
 async function syncNow(manual) {
   if (!PKG || syncing) return;
+  syncGrades(manual && !pending().length);
   const list = pending();
   if (!list.length) { if (manual) notify('لا توجد محاضرات بانتظار الإرسال', 'ok'); maybePull(manual); return; }
   if (!manual && !navigator.onLine) return;
@@ -1101,6 +1113,7 @@ async function syncNow(manual) {
   }
 }
 function renderSync() {
+  grBtn();
   const bar = $('syncbar');
   if (!bar) return;
   const list = pending();
@@ -1145,13 +1158,15 @@ async function pullNow(manual) {
   pulling = true;
   try {
     const res = await fetch(PKG.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'pull', token: PKG.t.token, dev: DEV, ver: PKG.ver || '' }) });
+      body: JSON.stringify({ action: 'pull', token: PKG.t.token, dev: DEV, ver: PKG.ver || '', gv: PKG.gv || '' }) });
     const j = await res.json();
     if (!j.ok) { const er = new Error(j.error || 'فشل التحديث'); er.server = true; throw er; }
     AUTH = '';
     PKG.ses = j.ses || []; PKG.abs = j.abs || []; PKG.pulledAt = j.at || '';
     if (j.lec && j.stu) { PKG.lec = j.lec; PKG.stu = j.stu; }
     if (j.ver) PKG.ver = j.ver;
+    if (j.gr) PKG.gr = j.gr;
+    if (j.gv) PKG.gv = j.gv;
     savePkg(PKG);
     lastPullMs = Date.now();
     if (manual) notify('تم تحديث ما سجّله الزملاء ✔', 'ok');
@@ -1178,6 +1193,302 @@ function renderCopyBar() {
 }
 window.onReportCopied = () => { lastCopy = new Date().toISOString(); saveLastCopy(); renderCopyBar(); };
 
+// ================= الدرجات =================
+let GOPS = [], GRERR = [], grSyncing = false;
+const GS = { level: 0, cls: null, tab: '1', col: null, dirty: false };
+function gopsSave() { lsSet('gops', GOPS); if (DB.db) DB.setKV('gops', JSON.parse(JSON.stringify(GOPS))).catch(failed); }
+const gId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+function gPush(op) { op.u = gId('o'); op.ts = Date.now(); GOPS.push(op); }
+const gNum = s => { s = String(s == null ? '' : s).trim().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫,،]/g, '.'); if (s === '') return null; const n = Number(s); return isFinite(n) ? n : NaN; };
+const gRnd = x => Math.floor(Math.round(x * 100) / 100 + 0.5); // 16.5 ← 17 ، 16.4 ← 16
+const gFmt = v => v === null || v === undefined ? '—' : String(v);
+const SEM_NAME = { '1': 'الفصل الأول', '2': 'الفصل الثاني', 'F': 'العملي النهائي' };
+// البيانات الفعلية = ما في الخادم + العمليات المحلية التي لم تُرسل بعد
+function grEff() {
+  const g = PKG.gr || { k: [], c: [], v: [], g: [], d: {} };
+  const cols = {}, cells = {}, cfg = {};
+  g.c.forEach(r => { cols[r[0]] = { id: r[0], course: r[1], stage: r[2], section: r[3], study: r[4], sem: r[5], name: r[6], max: Number(r[7]), group: r[8] || '', date: r[9] || '' }; });
+  g.v.forEach(r => { cells[r[0] + '|' + r[1]] = { val: r[2] === null || r[2] === '' ? null : Number(r[2]), nt: r[3] ? 1 : 0, date: r[4] || '' }; });
+  const cf = (cls, sem) => { const k = cls + '#' + sem; return cfg[k] = cfg[k] || { max: 25, groups: {} }; };
+  g.g.forEach(r => { const o = cf(r[0], r[1]); if (r[2] === '*') o.max = Number(r[4]) || 25; else o.groups[r[2]] = { r: r[3], c: Number(r[4]) || 0 }; });
+  GOPS.forEach(op => {
+    if (op.op === 'col') { const c = cols[op.id] || { id: op.id, course: op.course, stage: op.stage, section: op.section, study: op.study, sem: op.sem };
+      Object.assign(c, { name: op.name, max: Number(op.max), group: op.group || '', date: op.date || '' }); cols[op.id] = c; }
+    else if (op.op === 'cell') cells[op.col + '|' + op.stu] = { val: op.val === undefined ? null : op.val, nt: op.nt ? 1 : 0, date: op.date || '' };
+    else if (op.op === 'grp') { const o = cfg[op.cls + '#' + op.sem] = { max: Number(op.semMax) || 25, groups: {} }; (op.groups || []).forEach(x => { o.groups[x.n] = { r: x.r, c: Number(x.c) || 0 }; }); }
+  });
+  return { cols: cols, cells: cells, cfg: cfg, d: g.d || {} };
+}
+const gClsOf = c => [c.course, c.stage, c.section, c.study].join('|');
+const gColsOf = (eff, cls) => Object.keys(eff.cols).map(k => eff.cols[k]).filter(c => gClsOf(c) === cls);
+const gStudents = cls => { const p = cls.split('|'); return STUS().filter(s => s.stage === p[1] && s.section === p[2] && s.study === p[3]).sort((a, b) => a.name.localeCompare(b.name, 'ar')); };
+function gCalc(cs, cell, cfgOf) {
+  const out = { s1: null, s2: null, sa: null, fin: null };
+  ['1', '2'].forEach(sem => {
+    const by = {}; let any = false;
+    cs.filter(c => c.sem === sem).forEach(c => { const x = cell(c.id); if (x && x.val !== null) { any = true; (by[c.group || ''] = by[c.group || ''] || []).push(x.val); } });
+    if (!any) return;
+    const conf = (cfgOf(sem) || {}).groups || {}; let raw = 0;
+    Object.keys(by).forEach(gn => { const vs = by[gn], r = conf[gn] && conf[gn].r === 'best' ? Math.max.apply(null, vs) : vs.reduce((a, b) => a + b, 0);
+      raw += conf[gn] && conf[gn].c > 0 ? Math.min(r, conf[gn].c) : r; });
+    out['s' + sem] = gRnd(raw);
+  });
+  let any = false, sum = 0;
+  cs.filter(c => c.sem === 'F').forEach(c => { const x = cell(c.id); if (x && x.val !== null) { any = true; sum += x.val; } });
+  if (any) out.fin = gRnd(sum);
+  if (out.s1 !== null || out.s2 !== null) out.sa = (out.s1 || 0) + (out.s2 || 0);
+  return out;
+}
+const gLocked = (eff, sem) => { const d = eff.d[sem === 'F' ? '2' : sem]; return !!(d && todayStr() > d); };
+function gMyTeachers(cls) {
+  const p = cls.split('|'), m = {};
+  PKG.lec.forEach(r => { if (r[5] === p[0] && r[3] === p[1] && r[4] === p[2] && r[10] === p[3]) String(r[7] || '').split('+').forEach(n => { n = n.trim(); if (n) m[n] = 1; }); });
+  return Object.keys(m);
+}
+// ---- نافذة نموذج عامة ----
+function gForm(title, fields, okText, onOk) {
+  const bg = h('div'); bg.style.cssText = 'position:fixed;inset:0;background:#0007;z-index:100;display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto';
+  const bx = h('div', 'box'); bx.style.cssText += ';max-width:380px;width:100%;margin:0;max-height:92vh;overflow:auto';
+  bx.appendChild(h('h3', '', title));
+  const els = {};
+  fields.forEach(f => {
+    if (f.note) { bx.appendChild(h('div', 'note', f.note)); return; }
+    if (f.type === 'check') { const l = h('label', 'mkl'); const i = h('input'); i.type = 'checkbox'; i.checked = !!f.value; l.append(i, document.createTextNode(' ' + f.label)); bx.appendChild(l); els[f.k] = i; return; }
+    bx.appendChild(h('div', 'note', f.label));
+    let i;
+    if (f.type === 'select') { i = h('select'); f.options.forEach(o => { const e = h('option', '', o[1]); e.value = o[0]; i.appendChild(e); }); i.value = f.value; }
+    else { i = h('input'); i.type = f.type === 'date' ? 'date' : 'text'; if (f.type === 'num') i.setAttribute('inputmode', 'decimal'); i.value = f.value == null ? '' : f.value; if (f.list) { const dl = h('datalist'); dl.id = 'dl_' + f.k; f.list.forEach(o => { const e = h('option'); e.value = o; dl.appendChild(e); }); bx.appendChild(dl); i.setAttribute('list', dl.id); } }
+    i.style.cssText = 'width:100%;margin-bottom:8px'; bx.appendChild(i); els[f.k] = i;
+  });
+  const er = h('div', 'er'); bx.appendChild(er);
+  const row = h('div', 'bar'), b1 = h('button', 'sec', 'إلغاء'), b2 = h('button', '', okText);
+  b1.onclick = () => bg.remove();
+  b2.onclick = () => { const v = {}; Object.keys(els).forEach(k => { v[k] = els[k].type === 'checkbox' ? els[k].checked : els[k].value.trim(); }); const msg = onOk(v); if (msg) er.textContent = msg; else bg.remove(); };
+  row.append(b1, b2); bx.appendChild(row); bg.appendChild(bx); document.body.appendChild(bg);
+}
+function grHead(title) {
+  const d = h('div');
+  const bar = h('div', 'bar'), back = h('button', 'sec', '← رجوع');
+  back.onclick = () => { if (!GR_UP()) { show('vHome'); loadDay(); } };
+  const t = h('div', 'day', title); bar.append(back, t); d.appendChild(bar);
+  if (GOPS.length) { const s = h('div', 'sbar warn', 'درجات بانتظار الإرسال: ' + GOPS.length + (navigator.onLine ? ' (تُرسل تلقائياً)' : ' (تُرسل عند عودة الإنترنت)')); d.appendChild(s); }
+  GRERR.slice(-4).forEach((m, i) => { const e = h('div', 'er', '⛔ ' + m + ' '); const x = h('button', 'sec hide', 'إخفاء'); x.onclick = () => { GRERR.splice(GRERR.indexOf(m), 1); lsSet('grerr', GRERR); grRender(); }; e.appendChild(x); d.appendChild(e); });
+  return d;
+}
+function GR_UP() {
+  if (CUR !== 'vGr') return false;
+  if (GS.level === 0) return false;
+  const up = () => { GS.level--; GS.dirty = false; grRender(); };
+  if (GS.level === 2 && GS.dirty) { ask('لديك درجات لم تُحفظ. إن رجعت الآن فستضيع.', 'رجوع بدون حفظ', 'بقاء', up); return true; }
+  up(); return true;
+}
+function grBtn() { const b = $('toGr'); if (b) b.hidden = !(PKG && PKG.gr && PKG.gr.k && PKG.gr.k.length); }
+function openGrades() { GS.level = 0; GS.dirty = false; show('vGr'); grRender(); }
+function grRender() {
+  if (!PKG || !PKG.gr) { $('vGr').textContent = 'لا توجد بيانات درجات. حدّث ملفك من الخادم.'; return; }
+  if (GS.level === 0) grClasses(); else if (GS.level === 1) grClass(); else grEntry();
+  window.scrollTo(0, 0);
+}
+function grClasses() {
+  const v = $('vGr'); v.textContent = ''; v.appendChild(grHead('الدرجات'));
+  const eff = grEff();
+  v.appendChild(h('div', 'note', 'موعد تسليم الفصل الأول: ' + (eff.d['1'] || 'غير محدد') + ' | الفصل الثاني: ' + (eff.d['2'] || 'غير محدد') + ' (تحدده اللجنة المركزية)'));
+  if (!PKG.gr.k.length) v.appendChild(h('div', 'note', 'لا توجد شعب مسندة إليك.'));
+  PKG.gr.k.forEach(k => {
+    const n = gColsOf(eff, k[0]).length, b = h('button', 'card');
+    b.append(h('div', 'course', k[1]), h('div', 'line', k[4] + ' | ' + k[2] + ' | شعبة ' + k[3]), h('div', 'line', 'عدد الأعمدة: ' + n + ' | الطلبة: ' + gStudents(k[0]).length));
+    b.onclick = () => { GS.cls = k[0]; GS.tab = '1'; GS.level = 1; grRender(); };
+    v.appendChild(b);
+  });
+}
+function grClass() {
+  const v = $('vGr'); v.textContent = ''; const p = GS.cls.split('|');
+  v.appendChild(grHead(p[0] + ' - ' + p[1] + ' - شعبة ' + p[2]));
+  v.appendChild(h('div', 'note', p[3] + ' | المدرّسون: ' + (gMyTeachers(GS.cls).join('، ') || '-')));
+  const eff = grEff(), tabs = h('div', 'bar');
+  [['1', 'الفصل الأول'], ['2', 'الفصل الثاني'], ['F', 'النهائي'], ['S', 'المجاميع']].forEach(t => {
+    const b = h('button', GS.tab === t[0] ? '' : 'sec', t[1]); b.onclick = () => { GS.tab = t[0]; grRender(); }; tabs.appendChild(b);
+  });
+  v.appendChild(tabs);
+  if (GS.tab === 'S') return grTotals(v, eff);
+  const sem = GS.tab, cols = gColsOf(eff, GS.cls).filter(c => c.sem === sem).sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.name.localeCompare(b.name, 'ar'));
+  const locked = gLocked(eff, sem), studs = gStudents(GS.cls);
+  if (locked) v.appendChild(h('div', 'sbar bad', 'انتهى موعد التسليم (' + (eff.d[sem === 'F' ? '2' : sem]) + '). الإدخال والتعديل مغلق، راجع اللجنة المركزية.'));
+  if (!locked) {
+    const bar = h('div', 'bar'), nb = h('button', '', '+ عمود جديد'); nb.onclick = () => grNewCol(sem); bar.appendChild(nb);
+    if (sem !== 'F') { const rb = h('button', 'sec', 'قواعد المجموعات'); rb.onclick = () => grRules(sem); bar.appendChild(rb); }
+    v.appendChild(bar);
+  }
+  if (sem !== 'F') {
+    const cf = eff.cfg[GS.cls + '#' + sem] || { max: 25 }, sm = cols.reduce((a, c) => a + c.max, 0);
+    v.appendChild(h('div', 'note', 'درجة الفصل: ' + cf.max + ' | مجموع الدرجات العظمى للأعمدة: ' + sm + (sm === cf.max ? ' ✔' : ' (تنبه: لا يساوي ' + cf.max + ' إلا إن كانت قاعدة "الأعلى" مستعملة)')));
+  }
+  if (!cols.length) v.appendChild(h('div', 'note', 'لا توجد أعمدة بعد. اضغط "+ عمود جديد" واكتب اسم الامتحان ودرجته.'));
+  cols.forEach(c => {
+    let ent = 0, nt = 0;
+    studs.forEach(s => { const x = eff.cells[c.id + '|' + s.id]; if (x && x.val !== null) ent++; else if (x && x.nt) nt++; });
+    const b = h('button', 'card');
+    b.append(h('div', 'course', c.name + ' (من ' + c.max + ')'), h('div', 'line', (c.group || 'بلا مجموعة') + (c.date ? ' | ' + c.date : '')),
+      h('div', 'line', 'أُدخل: ' + ent + ' من ' + studs.length + (nt ? ' | لم يمتحن: ' + nt : '')));
+    b.onclick = () => { GS.col = c.id; GS.level = 2; GS.dirty = false; grRender(); };
+    v.appendChild(b);
+  });
+}
+function grSiblings(cls, sem) {
+  const p = cls.split('|');
+  return PKG.gr.k.filter(k => k[0] !== cls && k[1] === p[0] && k[2] === p[1] && k[4] === p[3]);
+}
+function grNewCol(sem) {
+  const eff = grEff(), cs = gColsOf(eff, GS.cls).filter(c => c.sem === sem), gl = {};
+  cs.forEach(c => { if (c.group) gl[c.group] = 1; });
+  const dflt = sem === 'F' ? ['نهائي عملي'] : ['عملي', 'نظري', 'تقييم شخصي'];
+  dflt.forEach(x => gl[x] = 1);
+  const sib = grSiblings(GS.cls, sem), fields = [
+    { k: 'name', label: 'اسم الامتحان (مثل: الإرسال)', value: '' }, { k: 'max', label: 'الدرجة العظمى', type: 'num', value: '' },
+    { k: 'group', label: 'المجموعة (اكتب أو اختر)', value: sem === 'F' ? 'نهائي عملي' : '', list: Object.keys(gl) }, { k: 'date', label: 'تاريخ الامتحان', type: 'date', value: todayStr() }];
+  sib.forEach((k, i) => fields.push({ k: 's' + i, type: 'check', label: 'إنشاؤه أيضاً لشعبة ' + k[3], value: true }));
+  gForm('عمود جديد - ' + SEM_NAME[sem], fields, 'إنشاء', v => {
+    const mx = gNum(v.max);
+    if (!v.name) return 'اكتب اسم الامتحان';
+    if (mx === null || isNaN(mx) || mx <= 0) return 'اكتب الدرجة العظمى (رقم أكبر من صفر)';
+    const targets = [GS.cls].concat(sib.filter((k, i) => v['s' + i]).map(k => k[0]));
+    targets.forEach(cl => { const p = cl.split('|'); gPush({ op: 'col', id: gId('c'), course: p[0], stage: p[1], section: p[2], study: p[3], sem: sem, name: v.name, max: mx, group: v.group, date: v.date }); });
+    gopsSave(); grRender(); grSyncSoon(); return '';
+  });
+}
+function grRules(sem) {
+  const eff = grEff(), cs = gColsOf(eff, GS.cls).filter(c => c.sem === sem), cf = eff.cfg[GS.cls + '#' + sem] || { max: 25, groups: {} }, names = [];
+  cs.forEach(c => { const n = c.group || ''; if (n && names.indexOf(n) < 0) names.push(n); });
+  if (!names.length) { notify('أنشئ الأعمدة وحدد لها مجموعات أولاً', 'warn'); return; }
+  const fields = [{ k: 'mx', label: 'درجة الفصل الكاملة', type: 'num', value: cf.max },
+    { note: 'لكل مجموعة: "المجموع" يجمع كل الأعمدة، و"الأعلى" يحتسب أعلى درجة فقط (مثلاً امتحانان نظريان تؤخذ الأعلى). الحد الأعلى اختياري (صفر = بلا حد).' }];
+  names.forEach((n, i) => { const g = cf.groups[n] || { r: 'sum', c: 0 };
+    fields.push({ k: 'r' + i, label: 'مجموعة: ' + n, type: 'select', options: [['sum', 'المجموع'], ['best', 'الأعلى']], value: g.r }, { k: 'c' + i, label: 'الحد الأعلى لمجموعة ' + n, type: 'num', value: g.c || 0 }); });
+  const sib = grSiblings(GS.cls, sem); sib.forEach((k, i) => fields.push({ k: 's' + i, type: 'check', label: 'تطبيقها أيضاً على شعبة ' + k[3], value: false }));
+  gForm('قواعد المجموعات - ' + SEM_NAME[sem], fields, 'حفظ', v => {
+    const mx = gNum(v.mx); if (mx === null || isNaN(mx) || mx <= 0) return 'درجة الفصل غير صالحة';
+    const groups = names.map((n, i) => ({ n: n, r: v['r' + i], c: gNum(v['c' + i]) || 0 }));
+    [GS.cls].concat(sib.filter((k, i) => v['s' + i]).map(k => k[0])).forEach(cl => gPush({ op: 'grp', cls: cl, sem: sem, semMax: mx, groups: groups }));
+    gopsSave(); grRender(); grSyncSoon(); return '';
+  });
+}
+function grTotals(v, eff) {
+  const cs = gColsOf(eff, GS.cls), studs = gStudents(GS.cls), cfgOf = sem => eff.cfg[GS.cls + '#' + sem];
+  const rows = studs.map(s => ({ s: s, t: gCalc(cs, id => eff.cells[id + '|' + s.id], cfgOf) }));
+  const bar = h('div', 'bar'), pb = h('button', '', 'كشف للطباعة'), cb = h('button', 'sec', 'نسخ الجدول');
+  pb.onclick = () => grPrint(rows, eff); cb.onclick = () => grCopy(rows, eff); bar.append(pb, cb); v.appendChild(bar);
+  v.appendChild(h('div', 'note', 'المجاميع تُقرَّب (16.5 ← 17، 16.4 ← 16). الخانة الفارغة (—) تعني لا توجد درجات بعد.'));
+  const wrap = h('div'); wrap.style.cssText = 'overflow-x:auto'; const t = h('table', 'mt'), hd = h('tr');
+  ['#', 'الطالب', 'ف1', 'ف2', 'السعي', 'النهائي'].forEach(x => hd.appendChild(h('th', '', x))); t.appendChild(hd);
+  rows.forEach((r, i) => { const tr = h('tr'); tr.append(h('td', '', String(i + 1)), h('td', 'sn', r.s.name), h('td', '', gFmt(r.t.s1)), h('td', '', gFmt(r.t.s2)), h('td', '', gFmt(r.t.sa)), h('td', '', gFmt(r.t.fin))); t.appendChild(tr); });
+  wrap.appendChild(t); v.appendChild(wrap);
+}
+function grSheetData(rows, eff) {
+  const p = GS.cls.split('|'), m1 = (eff.cfg[GS.cls + '#1'] || { max: 25 }).max, m2 = (eff.cfg[GS.cls + '#2'] || { max: 25 }).max;
+  const fm = gColsOf(eff, GS.cls).filter(c => c.sem === 'F').reduce((a, c) => a + c.max, 0);
+  return { p: p, head: ['#', 'اسم الطالب', 'الشعبة', 'الفصل الأول (' + m1 + ')', 'الفصل الثاني (' + m2 + ')', 'السعي (' + (m1 + m2) + ')', 'العملي النهائي' + (fm ? ' (' + fm + ')' : '')],
+    body: rows.map((r, i) => [String(i + 1), r.s.name, p[2], gFmt(r.t.s1), gFmt(r.t.s2), gFmt(r.t.sa), gFmt(r.t.fin)]) };
+}
+function grPrint(rows, eff) {
+  const d = grSheetData(rows, eff);
+  let pa = $('printArea'); if (!pa) { pa = h('div'); pa.id = 'printArea'; document.body.appendChild(pa); }
+  pa.textContent = ''; pa.className = 'gp';
+  pa.appendChild(h('h3', '', 'كشف درجات السعي السنوي - ' + d.p[0] + ' - ' + d.p[1] + ' - شعبة ' + d.p[2] + ' (' + d.p[3] + ')'));
+  const t = h('table', 'mt'), hr = h('tr'); d.head.forEach(x => hr.appendChild(h('th', '', x))); t.appendChild(hr);
+  d.body.forEach(r => { const tr = h('tr'); r.forEach((x, i) => tr.appendChild(h('td', i === 1 ? 'sn' : '', x))); t.appendChild(tr); });
+  pa.appendChild(t);
+  const sg = h('div', 'gsig'); gMyTeachers(GS.cls).forEach(n => { const b = h('div'); b.append(h('div', '', n), h('div', 'ln', 'التوقيع: ....................')); sg.appendChild(b); });
+  pa.appendChild(h('div', 'pn', 'مدرّسو المادة:')); pa.appendChild(sg);
+  setTimeout(() => { try { window.print(); } catch (e) { notify('تعذر فتح الطباعة هنا، استخدم زر النسخ', 'warn'); } }, 150);
+}
+function grCopy(rows, eff) {
+  const d = grSheetData(rows, eff), txt = [d.head.join('\t')].concat(d.body.map(r => r.join('\t'))).join('\n');
+  try { navigator.clipboard.writeText(txt).then(() => notify('تم نسخ الجدول، الصقه في Excel أو واتساب', 'ok'), () => notify('تعذر النسخ', 'bad')); } catch (e) { notify('تعذر النسخ', 'bad'); }
+}
+function grEntry() {
+  const v = $('vGr'); v.textContent = '';
+  const eff = grEff(), c = eff.cols[GS.col];
+  if (!c) { GS.level = 1; return grRender(); }
+  v.appendChild(grHead(c.name + ' (من ' + c.max + ')'));
+  const locked = gLocked(eff, c.sem), studs = gStudents(GS.cls);
+  v.appendChild(h('div', 'note', SEM_NAME[c.sem] + ' | ' + (c.group || 'بلا مجموعة') + (c.date ? ' | تاريخ الامتحان: ' + c.date : '')));
+  if (locked) v.appendChild(h('div', 'sbar bad', 'الإدخال مغلق بعد موعد التسليم'));
+  const bar = h('div', 'bar'), di = h('input'); di.type = 'date'; di.value = todayStr(); di.disabled = locked;
+  const lb = h('div', 'note', 'تاريخ الامتحان للدرجات الجديدة:'); bar.append(lb, di); v.appendChild(bar);
+  if (!locked) { const eb = h('button', 'sec', 'تعديل اسم العمود أو درجته'); eb.onclick = () => grEditCol(c); v.appendChild(eb); }
+  const inputs = [];
+  studs.forEach((s, i) => {
+    const x = eff.cells[c.id + '|' + s.id] || { val: null, nt: 0, date: '' };
+    const row = h('div', 'box'); row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;margin:4px 0';
+    const nm = h('div', '', (i + 1) + '. ' + s.name); nm.style.cssText = 'flex:1;font-size:14px';
+    const inp = h('input'); inp.type = 'text'; inp.setAttribute('inputmode', 'decimal'); inp.style.cssText = 'width:64px;text-align:center'; inp.value = x.val === null ? '' : x.val; inp.disabled = locked;
+    const lab = h('label', 'note'); const cb = h('input'); cb.type = 'checkbox'; cb.checked = !!x.nt; cb.disabled = locked; lab.append(cb, document.createTextNode(' لم يمتحن'));
+    cb.onchange = () => { if (cb.checked) inp.value = ''; GS.dirty = true; };
+    inp.oninput = () => { if (inp.value.trim()) cb.checked = false; GS.dirty = true; };
+    const dt = h('div', 'note', x.date && (x.val !== null) ? x.date : ''); dt.style.cssText = 'font-size:10px;min-width:64px';
+    row.append(nm, inp, lab, dt); v.appendChild(row); inputs.push({ s: s, inp: inp, cb: cb, old: x });
+  });
+  if (locked) return;
+  const sv = h('button', '', 'حفظ الدرجات'); sv.style.cssText = 'width:100%;margin-top:8px';
+  sv.onclick = () => {
+    const ch = [];
+    for (const it of inputs) {
+      const raw = gNum(it.inp.value);
+      if (raw !== null && (isNaN(raw) || raw < 0)) { notify('درجة غير صالحة للطالب: ' + it.s.name, 'bad'); return; }
+      if (raw !== null && raw > c.max) { notify('درجة أكبر من العظمى (' + c.max + ') للطالب: ' + it.s.name, 'bad'); return; }
+      const val = raw === null ? null : Math.round(raw * 100) / 100, nt = val === null && it.cb.checked ? 1 : 0;
+      if (val !== it.old.val || nt !== it.old.nt) ch.push({ it: it, val: val, nt: nt });
+    }
+    if (!ch.length) { notify('لا توجد تغييرات', 'warn'); return; }
+    const needReason = ch.some(x => x.it.old.val !== null);
+    const done = reason => {
+      ch.forEach(x => gPush({ op: 'cell', col: c.id, stu: x.it.s.id, val: x.val, nt: x.nt, date: di.value || todayStr(), reason: x.it.old.val !== null ? reason : '' }));
+      gopsSave(); GS.dirty = false; GS.level = 1; grRender(); notify('تم حفظ ' + ch.length + ' درجة على الهاتف' + (navigator.onLine ? ' وتُرسل الآن' : ' وتُرسل عند عودة الإنترنت'), 'ok'); grSyncSoon();
+    };
+    if (needReason) gForm('سبب التعديل', [{ note: 'عدّلت درجات مدخلة سابقاً (' + ch.filter(x => x.it.old.val !== null).length + '). اكتب السبب ليُسجَّل.' }, { k: 'r', label: 'السبب', value: '' }], 'حفظ', f => f.r ? (done(f.r), '') : 'السبب مطلوب');
+    else done('');
+  };
+  v.appendChild(sv);
+}
+function grEditCol(c) {
+  gForm('تعديل العمود', [{ k: 'name', label: 'اسم الامتحان', value: c.name }, { k: 'max', label: 'الدرجة العظمى', type: 'num', value: c.max },
+    { k: 'group', label: 'المجموعة', value: c.group }, { k: 'date', label: 'تاريخ الامتحان', type: 'date', value: c.date }, { k: 'reason', label: 'سبب التعديل (إلزامي)', value: '' }], 'حفظ', v => {
+    const mx = gNum(v.max); if (!v.name) return 'اكتب الاسم'; if (mx === null || isNaN(mx) || mx <= 0) return 'درجة عظمى غير صالحة';
+    if (!v.reason) return 'اكتب سبب التعديل';
+    const eff = grEff(); if (studsHave(eff, c, mx)) return 'توجد درجات أكبر من الدرجة العظمى الجديدة';
+    gPush({ op: 'col', id: c.id, course: c.course, stage: c.stage, section: c.section, study: c.study, sem: c.sem, name: v.name, max: mx, group: v.group, date: v.date, reason: v.reason });
+    gopsSave(); grRender(); grSyncSoon(); return '';
+  });
+}
+const studsHave = (eff, c, mx) => Object.keys(eff.cells).some(k => k.indexOf(c.id + '|') === 0 && eff.cells[k].val !== null && eff.cells[k].val > mx);
+// ---- المزامنة ----
+let grTimer = 0;
+function grSyncSoon() { clearTimeout(grTimer); grTimer = setTimeout(() => syncGrades(false), 600); }
+async function syncGrades(manual) {
+  if (!PKG || grSyncing || !GOPS.length) return;
+  if (!navigator.onLine) { if (manual) notify('لا يوجد اتصال بالإنترنت', 'warn'); return; }
+  grSyncing = true;
+  try {
+    for (let round = 0; round < 5 && GOPS.length; round++) {
+      const batch = GOPS.slice(0, 300);
+      const res = await fetch(PKG.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'grades', token: PKG.t.token, dev: DEV, ops: batch }) });
+      const j = await res.json();
+      if (!j.ok) { const er = new Error(j.error || 'فشل إرسال الدرجات'); er.server = true; throw er; }
+      AUTH = '';
+      const done = {};
+      batch.forEach(op => { const r = j.res[op.u]; if (r === 'ok') done[op.u] = 1; else if (typeof r === 'string') { done[op.u] = 1; const m = r.replace(/^rejected:\s*/, ''); const nm = op.op === 'cell' ? ' (درجة)' : op.op === 'col' ? ' (عمود ' + (op.name || '') + ')' : ' (قواعد)'; if (GRERR.indexOf(m + nm) < 0) GRERR.push(m + nm); } });
+      GOPS = GOPS.filter(op => !done[op.u]); gopsSave(); lsSet('grerr', GRERR);
+      if (j.gr) { PKG.gr = j.gr; PKG.gv = j.gv; savePkg(PKG); }
+      if (!Object.keys(done).length) break;
+    }
+    if (manual) notify('تم إرسال الدرجات', 'ok');
+  } catch (e) {
+    if (e.server) { AUTH = e.message; renderSync(); if (manual) notify(e.message, 'bad'); }
+    else if (manual) notify('تعذر إرسال الدرجات الآن، ستُرسل لاحقاً', 'warn');
+  } finally { grSyncing = false; if (CUR === 'vGr') grRender(); }
+}
+$('toGr').onclick = openGrades;
+
 // ================= التفعيل بالرابط أو الكود =================
 function parseCode(s) {
   s = String(s || '').trim();
@@ -1187,17 +1498,18 @@ function parseCode(s) {
   const m = s.match(/^([A-Za-z0-9_-]{15,})\.(k[A-Za-z0-9]{16,})$/);
   return m ? { id: m[1], token: m[2] } : null;
 }
-async function activate(code, mailCode) {
+async function activate(code, mailCode, idt) {
   const c = parseCode(code);
   if (!c) throw new Error('الكود غير صحيح، انسخه كاملاً كما وصلك');
   if (!navigator.onLine) throw new Error('تحتاج إلى إنترنت للتفعيل (مرة واحدة فقط)');
   let j;
   try {
     const res = await fetch('https://script.google.com/macros/s/' + c.id + '/exec', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'activate', token: c.token, dev: DEV, code: mailCode || '' }) });
+      body: JSON.stringify({ action: 'activate', token: c.token, dev: DEV, code: mailCode || '', idt: idt || '' }) });
     j = await res.json();
   } catch (e) { throw new Error('تعذر الاتصال بالخادم، حاول لاحقاً'); }
   if (!j.ok) throw new Error(j.error || 'تعذر التفعيل');
+  if (j.needGoogle) { const e = new Error('يلزم تسجيل الدخول ببريدك الجامعي'); e.google = { clientId: j.clientId, mail: j.mail, code: code }; throw e; }
   if (j.needCode) { const e = new Error('يلزم رمز البريد'); e.need = { mail: j.mail, code: code }; throw e; }
   importPackage(JSON.stringify(j.pkg));
 }
@@ -1209,7 +1521,7 @@ function importPackage(text) {
   if (!p || p.v !== 1 || !p.t || !p.t.token || !Array.isArray(p.lec) || !Array.isArray(p.stu)) throw new Error('هذا ليس ملف بيانات صحيحاً');
   if (PKG && PKG.t.id !== p.t.id) {
     if (pending().length) throw new Error('على هذا الجهاز محاضرات غير مرسلة لتدريسي آخر، أرسلها أولاً');
-    SESS = []; saveSess();
+    SESS = []; saveSess(); GOPS = []; gopsSave();
   }
   PKG = p; savePkg(p);
 }
@@ -1241,20 +1553,46 @@ $('pkgGo').onclick = async () => {
 };
 $('pkgBack').onclick = () => show('vHome');
 function doLogout() {
-  PKG = null; SESS = []; AUTH = '';
+  PKG = null; SESS = []; AUTH = ''; GOPS = []; gopsSave();
   savePkg(null); saveSess(); lastSync = ''; saveLastSync('');
-  DAY = null; $('mailBox').hidden = true;
+  DAY = null; $('mailBox').hidden = true; $('gBox').hidden = true;
   notify('تم تسجيل الخروج. فعّل حسابك بالرابط أو الكود', 'ok');
   $('who').textContent = '';
   openSetup(); renderSync();
 }
 $('logoutBtn').onclick = () => {
-  const n = pending().length;
-  if (n) ask('على هذا الهاتف ' + n + ' محاضرة لم تُرسل إلى اللجنة بعد. الخروج الآن سيحذفها نهائياً. هل ترسلها أولاً؟', 'خروج وحذفها', 'إرسال أولاً', doLogout, () => { show('vHome'); loadDay(); syncNow(true); });
+  const n = pending().length + GOPS.length;
+  if (n) ask('على هذا الهاتف ' + pending().length + ' محاضرة و' + GOPS.length + ' عملية درجات لم تُرسل إلى اللجنة بعد. الخروج الآن سيحذفها نهائياً. هل ترسلها أولاً؟', 'خروج وحذفها', 'إرسال أولاً', doLogout, () => { show('vHome'); loadDay(); syncNow(true); syncGrades(true); });
   else ask('تسجيل الخروج من حساب ' + PKG.t.name + '؟ تُمسح بيانات هذا الحساب من الهاتف ويمكنك تفعيل حساب آخر. (لا يتأثر حسابك عند اللجنة).', 'تسجيل الخروج', 'إلغاء', doLogout);
 };
 const doneActivate = () => { notify('تم تفعيل ملفك ✔', 'ok'); show('vHome'); loadDay(); renderSync(); syncNow(false); };
-let PENDING = '';
+let PENDING = '', GIS = null;
+function loadGis() {
+  if (GIS) return GIS;
+  GIS = new Promise((ok, no) => {
+    if (window.google && google.accounts && google.accounts.id) return ok();
+    const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = ok; sc.onerror = () => { GIS = null; no(new Error('تعذر تحميل تسجيل الدخول من Google، تحقق من الإنترنت')); };
+    document.head.appendChild(sc);
+  });
+  return GIS;
+}
+async function showGoogle(g) {
+  PENDING = g.code;
+  show('vSetup');
+  $('mailBox').hidden = true; $('gBox').hidden = false;
+  $('gNote').textContent = 'للتفعيل اضغط الزر أدناه واختر بريدك الجامعي (' + g.mail + ') من قائمة حسابات هاتفك.';
+  $('gBtn').textContent = '';
+  try {
+    await loadGis();
+    google.accounts.id.initialize({ client_id: g.clientId, ux_mode: 'popup', callback: async resp => {
+      try { await activate(PENDING, '', resp.credential); $('gBox').hidden = true; doneActivate(); }
+      catch (e) { notify(e.message, 'bad'); }
+    } });
+    google.accounts.id.renderButton($('gBtn'), { theme: 'filled_blue', size: 'large', text: 'signin_with', shape: 'pill', locale: 'ar' });
+  } catch (e) { notify(e.message, 'bad'); }
+}
+$('gCancel').onclick = () => { $('gBox').hidden = true; };
 function showMail(need) {
   PENDING = need.code;
   show('vSetup');
@@ -1265,7 +1603,7 @@ function showMail(need) {
 }
 $('codeGo').onclick = async () => {
   try { await activate($('codeIn').value); $('codeIn').value = ''; doneActivate(); }
-  catch (e) { if (e.need) showMail(e.need); else notify(e.message, 'bad'); }
+  catch (e) { if (e.google) showGoogle(e.google); else if (e.need) showMail(e.need); else notify(e.message, 'bad'); }
 };
 $('mailGo').onclick = async () => {
   try { await activate(PENDING, $('mailCode').value.trim()); $('mailBox').hidden = true; doneActivate(); }
@@ -1281,7 +1619,7 @@ $('pkgRefresh').onclick = async () => {
     if (!m) throw new Error('رابط الخادم غير معروف، استخدم الكود');
     await activate(m[1] + '.' + PKG.t.token);
     notify('تم تحديث ملفك من الخادم ✔', 'ok'); show('vHome'); loadDay(); renderSync();
-  } catch (e) { if (e.need) showMail(e.need); else notify(e.message, 'bad'); }
+  } catch (e) { if (e.google) showGoogle(e.google); else if (e.need) showMail(e.need); else notify(e.message, 'bad'); }
 };
 
 // ================= التشغيل =================
@@ -1314,7 +1652,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catc
 window.addEventListener('online', () => { renderSync(); syncNow(false); });
 window.addEventListener('offline', renderSync);
 setInterval(() => syncNow(false), 60000);
-let NEEDMAIL = null;
+let NEEDMAIL = null, NEEDG = null;
 loadStore().then(() => {
   const start = () => { const n0 = SESS.length; SESS = SESS.filter(s => !(s.conflict && Date.now() - Date.parse(s.savedAt || '') > 7 * 864e5)); if (SESS.length !== n0) saveSess();
     if (PKG) { loadDay(); renderSync(); syncNow(false); } else openSetup(); showStorage(); };
@@ -1322,8 +1660,8 @@ loadStore().then(() => {
     notify('جارٍ تفعيل ملفك...', 'warn');
     activate(location.hash)
       .then(() => { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} notify('تم تفعيل ملفك ✔', 'ok'); })
-      .catch(e => { if (e.need) NEEDMAIL = e.need; else notify(e.message, 'bad'); })
-      .finally(() => { start(); if (NEEDMAIL) showMail(NEEDMAIL); });
+      .catch(e => { if (e.google) NEEDG = e.google; else if (e.need) NEEDMAIL = e.need; else notify(e.message, 'bad'); })
+      .finally(() => { start(); if (NEEDG) showGoogle(NEEDG); else if (NEEDMAIL) showMail(NEEDMAIL); });
   } else start();
 });
 

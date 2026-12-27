@@ -1,5 +1,5 @@
 // خدمة العمل دون إنترنت: تحفظ ملفات التطبيق وتحدّثها في الخلفية عند توفر الإنترنت
-const CACHE = 'absence-v12';
+const CACHE = 'absence-v14';
 const FILES = ['./', './index.html', './manifest.json', './jsqr.js', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
