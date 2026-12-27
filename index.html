@@ -889,7 +889,7 @@ $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '2.1';
+const VERSION = '2.2';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
@@ -1208,13 +1208,13 @@ function grEff() {
   const g = PKG.gr || { k: [], c: [], v: [], g: [], d: {} };
   const cols = {}, cells = {}, cfg = {};
   g.c.forEach(r => { cols[r[0]] = { id: r[0], course: r[1], stage: r[2], section: r[3], study: r[4], sem: r[5], name: r[6], max: Number(r[7]), group: r[8] || '', date: r[9] || '' }; });
-  g.v.forEach(r => { cells[r[0] + '|' + r[1]] = { val: r[2] === null || r[2] === '' ? null : Number(r[2]), nt: r[3] ? 1 : 0, date: r[4] || '' }; });
+  g.v.forEach(r => { cells[r[0] + '|' + r[1]] = { val: r[2] === null || r[2] === '' ? null : Number(r[2]), nt: Number(r[3]) || 0, date: r[4] || '' }; });
   const cf = (cls, sem) => { const k = cls + '#' + sem; return cfg[k] = cfg[k] || { max: 25, groups: {} }; };
   g.g.forEach(r => { const o = cf(r[0], r[1]); if (r[2] === '*') o.max = Number(r[4]) || 25; else o.groups[r[2]] = { r: r[3], c: Number(r[4]) || 0 }; });
   GOPS.forEach(op => {
     if (op.op === 'col') { const c = cols[op.id] || { id: op.id, course: op.course, stage: op.stage, section: op.section, study: op.study, sem: op.sem };
       Object.assign(c, { name: op.name, max: Number(op.max), group: op.group || '', date: op.date || '' }); cols[op.id] = c; }
-    else if (op.op === 'cell') cells[op.col + '|' + op.stu] = { val: op.val === undefined ? null : op.val, nt: op.nt ? 1 : 0, date: op.date || '' };
+    else if (op.op === 'cell') cells[op.col + '|' + op.stu] = { val: op.val === undefined ? null : op.val, nt: Number(op.nt) || 0, date: op.date || '' };
     else if (op.op === 'grp') { const o = cfg[op.cls + '#' + op.sem] = { max: Number(op.semMax) || 25, groups: {} }; (op.groups || []).forEach(x => { o.groups[x.n] = { r: x.r, c: Number(x.c) || 0 }; }); }
   });
   return { cols: cols, cells: cells, cfg: cfg, d: g.d || {} };
@@ -1325,11 +1325,11 @@ function grClass() {
   }
   if (!cols.length) v.appendChild(h('div', 'note', 'لا توجد أعمدة بعد. اضغط "+ عمود جديد" واكتب اسم الامتحان ودرجته.'));
   cols.forEach(c => {
-    let ent = 0, nt = 0;
-    studs.forEach(s => { const x = eff.cells[c.id + '|' + s.id]; if (x && x.val !== null) ent++; else if (x && x.nt) nt++; });
+    let ent = 0; const nt = [0, 0, 0, 0];
+    studs.forEach(s => { const x = eff.cells[c.id + '|' + s.id]; if (x && x.val !== null) ent++; else if (x && x.nt) nt[x.nt]++; });
     const b = h('button', 'card');
     b.append(h('div', 'course', c.name + ' (من ' + c.max + ')'), h('div', 'line', (c.group || 'بلا مجموعة') + (c.date ? ' | ' + c.date : '')),
-      h('div', 'line', 'أُدخل: ' + ent + ' من ' + studs.length + (nt ? ' | لم يمتحن: ' + nt : '')));
+      h('div', 'line', 'أُدخل: ' + ent + ' من ' + studs.length + (nt[1] + nt[2] + nt[3] ? ' | لم يمتحن: غائب ' + nt[1] + '، مريض ' + nt[2] + '، مجاز ' + nt[3] : '')));
     b.onclick = () => { GS.col = c.id; GS.level = 2; GS.dirty = false; grRender(); };
     v.appendChild(b);
   });
@@ -1422,9 +1422,11 @@ function grEntry() {
     const row = h('div', 'box'); row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;margin:4px 0';
     const nm = h('div', '', (i + 1) + '. ' + s.name); nm.style.cssText = 'flex:1;font-size:14px';
     const inp = h('input'); inp.type = 'text'; inp.setAttribute('inputmode', 'decimal'); inp.style.cssText = 'width:64px;text-align:center'; inp.value = x.val === null ? '' : x.val; inp.disabled = locked;
-    const lab = h('label', 'note'); const cb = h('input'); cb.type = 'checkbox'; cb.checked = !!x.nt; cb.disabled = locked; lab.append(cb, document.createTextNode(' لم يمتحن'));
-    cb.onchange = () => { if (cb.checked) inp.value = ''; GS.dirty = true; };
-    inp.oninput = () => { if (inp.value.trim()) cb.checked = false; GS.dirty = true; };
+    const cb = h('select'); cb.style.cssText = 'width:84px;font-size:12px;padding:4px 2px'; cb.disabled = locked;
+    [['0', 'امتحن'], ['1', 'غائب'], ['2', 'مريض'], ['3', 'مجاز']].forEach(o => { const e = h('option', '', o[1]); e.value = o[0]; cb.appendChild(e); });
+    cb.value = String(x.nt || 0); const lab = cb;
+    cb.onchange = () => { if (cb.value !== '0') inp.value = ''; GS.dirty = true; };
+    inp.oninput = () => { if (inp.value.trim()) cb.value = '0'; GS.dirty = true; };
     const dt = h('div', 'note', x.date && (x.val !== null) ? x.date : ''); dt.style.cssText = 'font-size:10px;min-width:64px';
     row.append(nm, inp, lab, dt); v.appendChild(row); inputs.push({ s: s, inp: inp, cb: cb, old: x });
   });
@@ -1436,7 +1438,7 @@ function grEntry() {
       const raw = gNum(it.inp.value);
       if (raw !== null && (isNaN(raw) || raw < 0)) { notify('درجة غير صالحة للطالب: ' + it.s.name, 'bad'); return; }
       if (raw !== null && raw > c.max) { notify('درجة أكبر من العظمى (' + c.max + ') للطالب: ' + it.s.name, 'bad'); return; }
-      const val = raw === null ? null : Math.round(raw * 100) / 100, nt = val === null && it.cb.checked ? 1 : 0;
+      const val = raw === null ? null : Math.round(raw * 100) / 100, nt = val === null ? Number(it.cb.value) : 0;
       if (val !== it.old.val || nt !== it.old.nt) ch.push({ it: it, val: val, nt: nt });
     }
     if (!ch.length) { notify('لا توجد تغييرات', 'warn'); return; }
