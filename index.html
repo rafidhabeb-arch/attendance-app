@@ -890,7 +890,7 @@ $('repGo').onclick = runReport;
 $('repCourse').onchange = () => { fillSections($('repSec'), OPTS, $('repCourse').value); $('repOut').textContent = ''; };
 $('repSec').onchange = () => { $('repOut').textContent = ''; };
 // ================= التخزين المحلي =================
-const VERSION = '2.3';
+const VERSION = '2.4';
 // التخزين الأساسي: IndexedDB. ونسخة احتياطية في localStorage تُستخدم إن تعذّر IndexedDB.
 const mem = {};
 function lsGet(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] || null; } }
@@ -1210,7 +1210,7 @@ function grEff() {
   const g = PKG.gr || { k: [], c: [], v: [], g: [], d: {} };
   const cols = {}, cells = {}, cfg = {}, sums = {};
   (g.s || []).forEach(r => { sums[r[0]] = { id: r[0], cls: r[1], sem: r[2], name: r[3], cols: r.slice(4) }; });
-  g.c.forEach(r => { cols[r[0]] = { id: r[0], course: r[1], stage: r[2], section: r[3], study: r[4], sem: r[5], name: r[6], max: Number(r[7]), group: r[8] || '', date: r[9] || '' }; });
+  g.c.forEach(r => { cols[r[0]] = { id: r[0], course: r[1], stage: r[2], section: r[3], study: r[4], sem: r[5], name: r[6], max: Number(r[7]), group: r[8] || '', date: r[9] || '', voided: !!r[11], vreason: r[12] || '' }; });
   g.v.forEach(r => { cells[r[0] + '|' + r[1]] = { val: r[2] === null || r[2] === '' ? null : Number(r[2]), nt: Number(r[3]) || 0, date: r[4] || '' }; });
   const cf = (cls, sem) => { const k = cls + '#' + sem; return cfg[k] = cfg[k] || { max: 25, groups: {} }; };
   g.g.forEach(r => { const o = cf(r[0], r[1]); if (r[2] === '*') o.max = Number(r[4]) || 25; else o.groups[r[2]] = { r: r[3], c: Number(r[4]) || 0 }; });
@@ -1218,13 +1218,15 @@ function grEff() {
     if (op.op === 'col') { const c = cols[op.id] || { id: op.id, course: op.course, stage: op.stage, section: op.section, study: op.study, sem: op.sem };
       Object.assign(c, { name: op.name, max: Number(op.max), group: op.group || '', date: op.date || '' }); cols[op.id] = c; }
     else if (op.op === 'cell') cells[op.col + '|' + op.stu] = { val: op.val === undefined ? null : op.val, nt: Number(op.nt) || 0, date: op.date || '' };
+    else if (op.op === 'void') { if (cols[op.id]) { cols[op.id].voided = !op.undo; cols[op.id].vreason = op.undo ? '' : (op.reason || ''); } }
     else if (op.op === 'sum') { if (op.del) delete sums[op.id]; else sums[op.id] = { id: op.id, cls: op.cls, sem: op.sem, name: op.name, cols: (op.cols || []).slice() }; }
     else if (op.op === 'grp') { const o = cfg[op.cls + '#' + op.sem] = { max: Number(op.semMax) || 25, groups: {} }; (op.groups || []).forEach(x => { o.groups[x.n] = { r: x.r, c: Number(x.c) || 0 }; }); }
   });
   return { cols: cols, cells: cells, cfg: cfg, sums: sums, d: g.d || {} };
 }
 const gClsOf = c => [c.course, c.stage, c.section, c.study].join('|');
-const gColsOf = (eff, cls) => Object.keys(eff.cols).map(k => eff.cols[k]).filter(c => gClsOf(c) === cls);
+const gColsOf = (eff, cls) => Object.keys(eff.cols).map(k => eff.cols[k]).filter(c => gClsOf(c) === cls && !c.voided);
+const gVoided = (eff, cls) => Object.keys(eff.cols).map(k => eff.cols[k]).filter(c => gClsOf(c) === cls && c.voided);
 const gStudents = cls => { const p = cls.split('|'); return STUS().filter(s => s.stage === p[1] && s.section === p[2] && s.study === p[3]).sort((a, b) => a.name.localeCompare(b.name, 'ar')); };
 function gCalc(cs, cell, cfgOf) {
   const out = { s1: null, s2: null, sa: null, fin: null };
@@ -1342,12 +1344,20 @@ function grClass() {
     const wrap = h('div'); wrap.style.cssText = 'overflow-x:auto;max-height:70vh;overflow-y:auto'; wrap.appendChild(grTable(eff, sem, cols, studs, false)); v.appendChild(wrap);
     const pb = h('button', 'sec', 'كشف تفصيلي للطباعة والتوقيع'); pb.style.cssText = 'width:100%;margin-top:8px'; pb.onclick = () => grPrintDetail(sem); v.appendChild(pb);
   }
+  const vd = gVoided(eff, GS.cls).filter(c => c.sem === sem);
+  if (vd.length) {
+    v.appendChild(h('div', 'note', 'الأعمدة الملغاة (درجاتها محفوظة ولا تدخل في المجاميع):'));
+    vd.forEach(c => { const row = h('div', 'box'); row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:6px 8px;margin:4px 0';
+      const t = h('div', '', c.name + ' (' + c.max + ')' + (c.vreason ? ' - ' + c.vreason : '')); t.style.cssText = 'flex:1;font-size:13px';
+      const b = h('button', 'sec', 'استرجاع'); b.disabled = locked; b.onclick = () => { gPush({ op: 'void', id: c.id, undo: true }); gopsSave(); grRender(); grSyncSoon(); };
+      row.append(t, b); v.appendChild(row); });
+  }
 }
 const gSums = (eff, cls, sem) => Object.keys(eff.sums).map(k => eff.sums[k]).filter(x => x.cls === cls && x.sem === sem);
-const gSumMax = (eff, sm) => sm.cols.reduce((a, id) => a + ((eff.cols[id] || {}).max || 0), 0);
+const gSumMax = (eff, sm) => sm.cols.reduce((a, id) => a + ((eff.cols[id] && !eff.cols[id].voided && eff.cols[id].max) || 0), 0);
 function gSumOf(eff, sm, stu, ov) {
   let any = false, t = 0;
-  sm.cols.forEach(id => { const x = ov && ov.id === id ? { val: ov.val } : eff.cells[id + '|' + stu]; if (x && x.val !== null && x.val !== undefined) { any = true; t += x.val; } });
+  sm.cols.forEach(id => { if (eff.cols[id] && eff.cols[id].voided) return; const x = ov && ov.id === id ? { val: ov.val } : eff.cells[id + '|' + stu]; if (x && x.val !== null && x.val !== undefined) { any = true; t += x.val; } });
   return any ? Math.round(t * 100) / 100 : null;
 }
 function grTable(eff, sem, cols, studs, forPrint) {
@@ -1493,7 +1503,10 @@ function grEntry() {
   if (locked) v.appendChild(h('div', 'sbar bad', 'الإدخال مغلق بعد موعد التسليم'));
   const bar = h('div', 'bar'), di = h('input'); di.type = 'date'; di.value = todayStr(); di.disabled = locked;
   const lb = h('div', 'note', 'تاريخ الامتحان للدرجات الجديدة:'); bar.append(lb, di); v.appendChild(bar);
-  if (!locked) { const eb = h('button', 'sec', 'تعديل اسم العمود أو درجته'); eb.onclick = () => grEditCol(c); v.appendChild(eb); }
+  if (!locked) {
+    const eb = h('button', 'sec', 'تعديل اسم العمود أو درجته'); eb.onclick = () => grEditCol(c); v.appendChild(eb);
+    const xb = h('button', 'sec', 'إلغاء هذا العمود (تبقى درجاته محفوظة)'); xb.style.cssText = 'margin-top:6px'; xb.onclick = () => grVoidCol(c); v.appendChild(xb);
+  }
   const inputs = [];
   studs.forEach((s, i) => {
     const x = eff.cells[c.id + '|' + s.id] || { val: null, nt: 0, date: '' };
@@ -1539,6 +1552,15 @@ function grRunning(eff, c, stu, typed) {
   const tot = gCalc(cs, cell, z => eff.cfg[GS.cls + '#' + z])['s' + c.sem];
   parts.push('الفصل حتى الآن: ' + gFmt(tot) + '/' + ((eff.cfg[GS.cls + '#' + c.sem] || { max: 25 }).max));
   return parts.join(' | ');
+}
+function grVoidCol(c) {
+  const eff = grEff(), has = Object.keys(eff.cells).some(k => k.indexOf(c.id + '|') === 0 && eff.cells[k].val !== null);
+  const fields = [{ note: 'سيختفي العمود "' + c.name + '" ولا يدخل في أي مجموع، وتبقى درجاته محفوظة، ويمكنك استرجاعه من قسم "الأعمدة الملغاة".' }];
+  if (has) fields.push({ k: 'r', label: 'سبب الإلغاء (إلزامي لأن فيه درجات)', value: '' });
+  gForm('إلغاء العمود', fields, 'إلغاء العمود', v => {
+    if (has && !v.r) return 'اكتب سبب الإلغاء';
+    gPush({ op: 'void', id: c.id, reason: v.r || '' }); gopsSave(); GS.dirty = false; GS.level = 1; grRender(); grSyncSoon(); notify('أُلغي العمود، ودرجاته محفوظة', 'ok'); return '';
+  });
 }
 function grEditCol(c) {
   gForm('تعديل العمود', [{ k: 'name', label: 'اسم الامتحان', value: c.name }, { k: 'max', label: 'الدرجة العظمى', type: 'num', value: c.max },
